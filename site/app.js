@@ -55,6 +55,48 @@ function displayName(item) {
    Snackbar, modal lock, ripple
    -------------------------------------------------------------------------- */
 
+const TOPBAR_HIDE_OFFSET = 56;
+const TOPBAR_SCROLL_DELTA = 4;
+let lastScrollY = 0;
+let topbarScrollTicking = false;
+
+function setTopbarHidden(hidden) {
+  const next = Boolean(hidden);
+  if (next && typeof isFilterMenuOpen === 'function' && isFilterMenuOpen()) {
+    closeFilterMenu();
+  }
+  document.documentElement.classList.toggle('topbar-hidden', next);
+}
+
+function resetTopbar() {
+  setTopbarHidden(false);
+  lastScrollY = Math.max(0, window.scrollY || 0);
+}
+
+function updateTopbarOnScroll() {
+  topbarScrollTicking = false;
+  const y = Math.max(0, window.scrollY || 0);
+  if (y <= 8) {
+    setTopbarHidden(false);
+    lastScrollY = y;
+    return;
+  }
+  const delta = y - lastScrollY;
+  if (Math.abs(delta) < TOPBAR_SCROLL_DELTA) return;
+  if (delta > 0 && y > TOPBAR_HIDE_OFFSET) {
+    setTopbarHidden(true);
+  } else if (delta < 0) {
+    setTopbarHidden(false);
+  }
+  lastScrollY = y;
+}
+
+function handleWindowScroll() {
+  if (topbarScrollTicking) return;
+  topbarScrollTicking = true;
+  requestAnimationFrame(updateTopbarOnScroll);
+}
+
 function raiseSnackbarToTopLayer(forceOpen = false) {
   if (!dom.snackbar || typeof dom.snackbar.showPopover !== 'function') return;
   if (!forceOpen && !dom.snackbar.classList.contains('is-visible')) return;
@@ -424,6 +466,7 @@ function handleLocationChange() {
 
 function renderRoute(route) {
   window.scrollTo(0, 0);
+  resetTopbar();
   if (route.name === 'collections') {
     state.view = collectionsStateFromRoute(route);
     state.currentView = { name: 'collections', hash: '' };
@@ -721,6 +764,7 @@ function switchCollectionType(type, focusTab = false) {
   refreshCollectionsGrid();
   if (focusTab) $(`[data-type-tab="${type}"]`)?.focus();
   window.scrollTo(0, 0);
+  resetTopbar();
 }
 
 function getFilteredCollectionItems() {
@@ -1216,6 +1260,7 @@ function handleGlobalClick(event) {
 
 function bindStaticEvents() {
   window.addEventListener('hashchange', () => handleLocationChange());
+  window.addEventListener('scroll', handleWindowScroll, { passive: true });
   window.addEventListener('resize', refreshTitleMarquees);
   if (document.fonts?.ready) document.fonts.ready.then(() => refreshTitleMarquees());
   dom.themeToggle?.addEventListener('click', toggleTheme);

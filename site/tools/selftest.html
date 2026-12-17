@@ -892,6 +892,41 @@
         await waitCount(27, "mobile partner count");
         t("移动端可切换搭档标签且无横向溢出", collectionCount() === 27 && noOverflow());
 
+        // App bar auto-hide on scroll down / reveal on scroll up
+        win.scrollTo(0, 0);
+        await sleep(120);
+        win.scrollTo(0, 420);
+        await waitFor(() => doc.documentElement.classList.contains("topbar-hidden"), 2000, "topbar hide on scroll down");
+        await sleep(340);
+        const hiddenBar = doc.querySelector(".app-bar").getBoundingClientRect();
+        const hiddenTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
+        const hiddenFilter = doc.querySelector(".filter-bar").getBoundingClientRect();
+        t("页面向下滚动时顶栏收起并让出顶部空间",
+          doc.documentElement.classList.contains("topbar-hidden") &&
+          hiddenBar.bottom <= 1 && Math.abs(hiddenTabs.top) <= 1 && Math.abs(hiddenFilter.top - 48) <= 1 &&
+          win.scrollY >= 420,
+          JSON.stringify({ scrollY: win.scrollY, bar: [hiddenBar.top, hiddenBar.bottom], tabsTop: hiddenTabs.top, filterTop: hiddenFilter.top }),
+        );
+        win.scrollTo(0, 330);
+        await waitFor(() => !doc.documentElement.classList.contains("topbar-hidden"), 2000, "topbar reveal on scroll up");
+        await sleep(340);
+        const shownBar = doc.querySelector(".app-bar").getBoundingClientRect();
+        const shownTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
+        const shownFilter = doc.querySelector(".filter-bar").getBoundingClientRect();
+        win.scrollTo(0, 420);
+        await waitFor(() => doc.documentElement.classList.contains("topbar-hidden"), 2000, "topbar hide again");
+        win.scrollTo(0, 0);
+        await waitFor(() => !doc.documentElement.classList.contains("topbar-hidden"), 2000, "topbar reset at top");
+        await sleep(340);
+        t("页面上滑时顶栏展开并在回到顶部时保持展开",
+          Math.abs(shownBar.top) <= 1 && Math.abs(shownBar.bottom - 56) <= 1 &&
+          Math.abs(shownTabs.top - 56) <= 1 && Math.abs(shownFilter.top - 104) <= 1 &&
+          !doc.documentElement.classList.contains("topbar-hidden") && win.scrollY === 0 &&
+          Math.abs(doc.querySelector(".app-bar").getBoundingClientRect().top) <= 1,
+          JSON.stringify({ scrollY: win.scrollY, bar: [shownBar.top, shownBar.bottom], tabsTop: shownTabs.top, filterTop: shownFilter.top }),
+        );
+        t("顶栏收起与展开不引入横向溢出", noOverflow());
+
         const uniqueErrors = [...new Set(runtimeErrors)];
         t("全程无未捕获脚本错误", uniqueErrors.length === 0, uniqueErrors.join(" ; ").slice(0, 500));
 

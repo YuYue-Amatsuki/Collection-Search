@@ -80,6 +80,11 @@
   --app-bar-height: 56px;
   --tabs-height: 48px;
   --filter-height: 64px;
+  --topbar-shift: 0px;
+}
+
+:root.topbar-hidden {
+  --topbar-shift: calc(var(--app-bar-height) * -1);
 }
 
 :root[data-theme='dark'] {
@@ -277,6 +282,9 @@ input[type='search']::-webkit-search-decoration {
   height: var(--app-bar-height);
   background: var(--md-background);
   color: var(--md-on-background);
+  transform: translateY(var(--topbar-shift));
+  transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
 }
 .app-bar-inner {
   width: 100%;
@@ -394,7 +402,7 @@ input[type='search']::-webkit-search-decoration {
 .category-tabs {
   position: fixed;
   z-index: 240;
-  top: var(--app-bar-height);
+  top: calc(var(--app-bar-height) + var(--topbar-shift));
   left: 0;
   right: 0;
   width: 100%;
@@ -409,6 +417,7 @@ input[type='search']::-webkit-search-decoration {
   background: var(--md-background);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  transition: top 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
 .category-tabs::-webkit-scrollbar {
   display: none;
@@ -472,7 +481,7 @@ input[type='search']::-webkit-search-decoration {
 .filter-bar {
   position: fixed;
   z-index: 280;
-  top: calc(var(--app-bar-height) + var(--tabs-height));
+  top: calc(var(--app-bar-height) + var(--tabs-height) + var(--topbar-shift));
   left: 0;
   right: 0;
   height: var(--filter-height);
@@ -483,6 +492,7 @@ input[type='search']::-webkit-search-decoration {
   flex-wrap: nowrap;
   background: var(--md-background);
   box-sizing: border-box;
+  transition: top 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .mdui-select {
