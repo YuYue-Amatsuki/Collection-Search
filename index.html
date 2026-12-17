@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fefbff">
+  <meta name="description" content="舞萌DX 收藏品查询">
+  <title>舞萌DX 收藏品查询</title>
+  <link rel="icon" href="assets/derakkuma.png" type="image/png">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('sdgb-theme');
+        const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (_) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <a class="app-bar-brand" href="#/collections" aria-label="舞萌DX 收藏品查询">
+        <img class="brand-logo" src="assets/derakkuma.png" alt="" width="36" height="36">
+        <span class="app-bar-title">舞萌DX 收藏品查询<span class="app-bar-title-sub">By 雨月丶Amatsuki
+        </span></span>
+      </a>
+      <div class="app-bar-actions">
+        <button class="icon-button" id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">
+          <span class="material-icons" id="theme-icon" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout-main" id="main" tabindex="-1">
+    <div id="view">
+      <div class="app-loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p class="loading-text">正在加载…</p>
+      </div>
+    </div>
+  </main>
+
+  <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-bar-title"></dialog>
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript-card">需要启用 JavaScript 才能浏览收藏品数据。</div>
+  </noscript>
+</body>
+</html>

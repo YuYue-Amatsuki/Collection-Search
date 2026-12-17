@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>SDGB Archive · 精简版自测</title>
+  <style>
+    body { margin: 0; padding: 16px; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f6f3fb; color: #1b1b21; }
+    h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; }
+    iframe { display: block; width: 1440px; height: 900px; border: 2px solid #5b5ba8; border-radius: 10px; background: #fff; }
+    pre { margin: 0 0 14px; padding: 16px; white-space: pre-wrap; font: 13px/1.65 Consolas, "Microsoft YaHei", monospace; background: #fff; border: 1px solid #c9c5d0; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <h1>SDGB Archive · 精简版自测</h1>
+  <pre id="results">RUNNING…</pre>
+  <div id="stage-host"></div>
+  <script>
+    (async () => {
+      "use strict";
+      const THEME_KEY = "sdgb-theme";
+      const originalTheme = localStorage.getItem(THEME_KEY);
+      localStorage.setItem(THEME_KEY, "light");
+
+      const TYPE_LABELS = { title: "称号", icon: "头像", plate: "姓名框", frame: "背景", chara: "旅行伙伴", partner: "搭档" };
+      const results = document.getElementById("results");
+      const log = [];
+      let passCount = 0;
+      let failCount = 0;
+      const runtimeErrors = [];
+
+      function record(name, pass, detail = "") {
+        if (pass) passCount += 1;
+        else failCount += 1;
+        log.push(`${pass ? "PASS" : "FAIL"} | ${name}${detail && !pass ? ` | ${detail}` : ""}`);
+        results.textContent = log.join("\n");
+      }
+      function t(name, pass, detail = "") {
+        record(name, Boolean(pass), pass ? "" : detail);
+        return Boolean(pass);
+      }
+
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      async function waitFor(condition, timeout = 7000, label = "condition") {
+        const start = performance.now();
+        for (;;) {
+          try {
+            const value = condition();
+            if (value) return value;
+          } catch (_) {}
+          if (performance.now() - start > timeout) throw new Error(`timeout: ${label}`);
+          await sleep(40);
+        }
+      }
+      const norm = (s) => String(s ?? "").normalize("NFKC").toLowerCase();
+
+      let frame = null;
+      let win = null;
+      let doc = null;
+      function bindWindow() {
+        win = frame.contentWindow;
+        doc = frame.contentDocument;
+        win.addEventListener("error", (event) => runtimeErrors.push(`error: ${event.message || "unknown"}`));
+        win.addEventListener("unhandledrejection", (event) => runtimeErrors.push(`rejection: ${event.reason}`));
+      }
+      async function waitDialogOpen() {
+        await waitFor(() => doc.querySelector("#detail-dialog")?.open === true, 5000, "dialog open");
+        await sleep(80);
+      }
+      async function openDirect(cat, id) {
+        win.location.hash = `#/item/${cat}/${id}`;
+        await waitDialogOpen();
+        await waitFor(() => (doc.querySelector("#detail-dialog .dialog-bar-title")?.textContent || "").length > 0, 3000, "dialog title");
+      }
+      async function closeDialog() {
+        const btn = doc.querySelector("[data-detail-close]");
+        if (btn) btn.click();
+        await waitFor(() => doc.querySelector("#detail-dialog")?.open === false, 3000, "dialog close");
+        await sleep(140);
+      }
+      function collectionCount() {
+        return Number.parseInt((doc.querySelector("#collection-count")?.textContent || "0").replace(/[^\d]/g, ""), 10) || 0;
+      }
+      async function waitCount(expected, label = "") {
+        await waitFor(() => collectionCount() === expected, 8000, label || `count ${expected}`);
+      }
+      async function loadAll(expected, maxIter = 120) {
+        for (let i = 0; i < maxIter; i += 1) {
+          const n = doc.querySelectorAll("#collections-grid .collection-card").length;
+          const btn = doc.querySelector("#load-more-wrap [data-load-more]");
+          if (n >= expected && !btn) return;
+          if (btn) btn.click();
+          await sleep(70);
+        }
+      }
+      function inputValue(selector, value) {
+        const el = doc.querySelector(selector);
+        el.value = value;
+        el.dispatchEvent(new win.Event("input", { bubbles: true }));
+      }
+      function filterTrigger() {
+        return doc.querySelector("#collection-filter");
+      }
+      function filterOption(value) {
+        return [...doc.querySelectorAll("#collection-filter-menu [data-filter-value]")].find((el) => el.dataset.filterValue === value) || null;
+      }
+      function openFilterMenu() {
+        if (filterTrigger().getAttribute("aria-expanded") !== "true") filterTrigger().click();
+      }
+      function selectFilterValue(value) {
+        openFilterMenu();
+        const option = filterOption(value);
+        if (!option) throw new Error(`filter option missing: ${value}`);
+        option.click();
+      }
+      function selectedFilterLabel() {
+        return doc.querySelector("#collection-filter-label")?.textContent || "";
+      }
+      async function loadImages(selector, label) {
+        for (const img of doc.querySelectorAll(selector)) img.loading = "eager";
+        await waitFor(() => [...doc.querySelectorAll(selector)].every((img) => img.complete), 8000, label).catch(() => {});
+      }
+      function cards(scope = "#collections-grid") {
+        return [...doc.querySelectorAll(`${scope} .collection-card`)];
+      }
+      function noOverflow() {
+        return doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1;
+      }
+
+      let catalog = null;
+      const metaById = {};
+      let searchable = [];
+      function setupCatalog(data) {
+        catalog = data;
+        for (const meta of data.meta.categories) metaById[meta.id] = meta;
+        searchable = [];
+        for (const cat of data.meta.categoryOrder) {
+          for (const item of data.items[cat]) {
+            const name = String(item.name ?? "");
+            searchable.push({
+              cat,
+              id: item.id,
+              text: norm([
+                name, item.name, item.code, `#${item.code}`, TYPE_LABELS[cat], item.genre, item.genreRaw,
+                item.version || "", item.versionShort || "", item.rare || "", item.condRaw || "",
+                item.cond || "", item.color || "",
+              ].join(" ")),
+            });
+          }
+        }
+      }
+      function expectedSearch(query, cat = "all") {
+        const tokens = norm(query).split(/\s+/).filter(Boolean);
+        return searchable.filter((row) => (cat === "all" || row.cat === cat) && tokens.every((token) => row.text.includes(token))).length;
+      }
+      function item(cat, id) {
+        return catalog.items[cat].find((entry) => entry.id === id);
+      }
+
+      async function run() {
+        const data = await fetch("../data/catalog.json", { cache: "no-store" }).then((r) => r.json());
+        setupCatalog(data);
+
+        // Data integrity & untranslated descriptions
+        t("数据目录可读取", Boolean(data && data.meta && data.items));
+        t("六类收藏品总数 7,056 且计数正确",
+          data.meta.total === 7056 && data.items.title.length === 3644 && data.items.icon.length === 1289 &&
+          data.items.plate.length === 462 && data.items.frame.length === 439 && data.items.chara.length === 1195 &&
+          data.items.partner.length === 27,
+        );
+        const mismatch = [];
+        for (const cat of data.meta.categoryOrder) {
+          for (const entry of data.items[cat]) {
+            if ((entry.cond ?? "") !== (entry.condRaw ?? "")) mismatch.push(`${cat}:${entry.id}`);
+          }
+        }
+        t("全部 7,056 条 cond 与 condRaw 完全一致（未翻译说明）", mismatch.length === 0, mismatch.slice(0, 5).join(","));
+        t("原始说明样例保留日文原文",
+          item("partner", 11).cond === "乙姫のスタンプを10個集める" &&
+          item("frame", 100101).cond === "しゅわしゅわちほー complete" &&
+          item("title", 1).cond === "はじめから所持" &&
+          item("partner", 27).cond === "ずんだもんのスタンプを5個集める",
+        );
+        t("原始中文说明与随机项不被改写",
+          item("title", 2).cond === "每次游戏将从所有收藏中随机设置！" &&
+          item("icon", 2).cond === "每次游戏将从所有收藏中随机设置！" &&
+          item("title", 258147).condRaw === "\u3000[でらっくす]/全難易度/ALL PERFECT",
+        );
+        t("特殊数据仍完整保留",
+          item("title", 258147).name === "\u3000" && item("chara", 559999).isDisabled === true &&
+          !item("partner", 27).art && !item("partner", 33).art,
+        );
+        t("目录中的收藏品编号不再补零",
+          item("title", 1).code === "1" && item("icon", 1).code === "1" &&
+          item("chara", 101).code === "101" && item("title", 258147).code === "258147" &&
+          item("title", 1).code === String(item("title", 1).id),
+        );
+        t("生成目录保留 XML 原始名称与说明空白",
+          item("title", 258147).condRaw === "\u3000[でらっくす]/全難易度/ALL PERFECT" &&
+          item("title", 308589).condRaw === "\u3000[でらっくす]/Kattobi KEIKYU Rider/一回のクレジットでプレイ" &&
+          item("title", 358543).name === "\u3000".repeat(25) + "踊れ" &&
+          item("plate", 409504).condRaw === "あつすぎの歌[でらっくす]/ALL PERFECT\u3000" &&
+          item("frame", 250730).name.endsWith("\u3000"),
+        );
+        t("分类图标由目录 metadata 提供",
+          metaById.title.icon === "title" && metaById.icon.icon === "face" &&
+          metaById.plate.icon === "badge" && metaById.frame.icon === "image" &&
+          metaById.chara.icon === "groups" && metaById.partner.icon === "auto_awesome",
+        );
+        t("六类收藏品类型 ID 映射正确",
+          metaById.title.typeId === 2 && metaById.icon.typeId === 3 &&
+          metaById.plate.typeId === 1 && metaById.frame.typeId === 11 &&
+          metaById.chara.typeId === 9 && metaById.partner.typeId === 10,
+        );
+        const appSource = await fetch("../app.js", { cache: "no-store" }).then((r) => r.text());
+        t("已移除 RARE_LABELS、RARE_KEYS 与旧称号横幅",
+          !appSource.includes("RARE_LABELS") && !appSource.includes("rareLabel") &&
+          !appSource.includes("RARE_KEYS") && !appSource.includes("title-graphic") &&
+          !appSource.includes("detail-title-banner") && appSource.includes("title-color-wrapper"),
+        );
+
+        // Bootstrap & desktop shell
+        frame = document.createElement("iframe");
+        document.getElementById("stage-host").appendChild(frame);
+        await new Promise((resolve) => {
+          frame.addEventListener("load", resolve, { once: true });
+          frame.src = "../index.html#/collections";
+        });
+        bindWindow();
+        await waitFor(() => doc.querySelector(".collections-page .collection-card"), 9000, "collections view");
+        await sleep(180);
+        await doc.fonts.ready;
+        await waitFor(() => {
+          const logo = doc.querySelector(".app-bar-brand img.brand-logo");
+          return logo && logo.complete && logo.naturalWidth > 0;
+        }, 3000, "brand logo").catch(() => {});
+
+        t("默认路由为 #/collections", win.location.hash === "#/collections", win.location.hash);
+        t("页面标题正确", doc.title === "舞萌DX 收藏品查询", doc.title);
+        t("六个分类标签顺序正确",
+          [...doc.querySelectorAll(".category-tab .tab-label")].map((el) => el.textContent.trim()).join("|") === "称号|头像|姓名框|背景|旅行伙伴|搭档",
+        );
+        t("默认激活称号标签", doc.querySelector(".category-tab.is-active .tab-label")?.textContent.trim() === "称号" && doc.querySelector("#tab-title")?.getAttribute("aria-selected") === "true");
+        t("顶部应用栏仅保留主题按钮", doc.querySelectorAll(".app-bar-actions .icon-button").length === 1 && doc.querySelector("#theme-toggle") !== null);
+        t("顶部应用栏高度 56px", Math.abs(doc.querySelector(".app-bar").getBoundingClientRect().height - 56) < 1);
+        const brandLogo = doc.querySelector(".app-bar-brand img.brand-logo");
+        t("顶栏品牌区显示 Logo 与网站标题",
+          brandLogo !== null && brandLogo.complete && brandLogo.naturalWidth > 0 &&
+          brandLogo.getAttribute("src") === "assets/derakkuma.png" &&
+          brandLogo.getBoundingClientRect().width >= 35.5 &&
+          (doc.querySelector(".app-bar-title")?.textContent || "").includes("舞萌DX") &&
+          (doc.querySelector(".app-bar-title-sub")?.textContent || "").trim().length > 0,
+          JSON.stringify({ src: brandLogo?.getAttribute("src"), complete: brandLogo?.complete, natural: brandLogo?.naturalWidth, width: brandLogo?.getBoundingClientRect().width }),
+        );
+        const iconLink = doc.querySelector('link[rel="icon"]');
+        t("浏览器标签图标使用 derakkuma.png",
+          iconLink?.getAttribute("href") === "assets/derakkuma.png" &&
+          iconLink?.getAttribute("type") === "image/png",
+          JSON.stringify({ href: iconLink?.getAttribute("href"), type: iconLink?.getAttribute("type") }),
+        );
+        const appBarRect = doc.querySelector(".app-bar").getBoundingClientRect();
+        const appInnerRect = doc.querySelector(".app-bar-inner").getBoundingClientRect();
+        const layoutRect = doc.querySelector(".layout-main").getBoundingClientRect();
+        t("顶栏与网页内容等宽并贴齐左右边缘",
+          Math.abs(appBarRect.left) <= 1 && Math.abs(appBarRect.width - layoutRect.width) <= 1 &&
+          Math.abs(appInnerRect.width - appBarRect.width) <= 1 &&
+          Math.abs(appBarRect.width - doc.documentElement.clientWidth) <= 1,
+          JSON.stringify({ bar: [appBarRect.left, appBarRect.width], inner: appInnerRect.width, layout: layoutRect.width, client: doc.documentElement.clientWidth }),
+        );
+        t("页面已完全移除侧边栏与底部导航",
+          doc.querySelector(".nav-rail, .nav-bottom, .nav-item, nav, [data-focus-search]") === null &&
+          !appSource.includes("nav-item") && !appSource.includes("updateNav"),
+        );
+        t("页面不存在收藏夹与关于入口",
+          doc.querySelector('a[href*="favorites"], a[href*="about"], [data-fav-key], .card-favorite, [data-export-favs], [data-detail-fav], .favorites-page, .about-page') === null,
+        );
+        const tabsRect = doc.querySelector(".category-tabs").getBoundingClientRect();
+        const filterRect = doc.querySelector(".filter-bar").getBoundingClientRect();
+        t("固定分类标签位置与尺寸符合参考布局",
+          Math.abs(tabsRect.top - 56) < 1 && Math.abs(tabsRect.height - 48) < 1 && Math.abs(tabsRect.left) < 1,
+        );
+        const categoryTabs = [...doc.querySelectorAll(".category-tab")];
+        const categoryTabRects = categoryTabs.map((el) => el.getBoundingClientRect());
+        t("分类栏与网页等宽且六类标签均分整行",
+          Math.abs(tabsRect.width - doc.documentElement.clientWidth) <= 1 &&
+          Math.abs(categoryTabRects[0].left - tabsRect.left) <= 1 &&
+          Math.abs(categoryTabRects[categoryTabRects.length - 1].right - tabsRect.right) <= 1 &&
+          Math.max(...categoryTabRects.map((r) => r.width)) - Math.min(...categoryTabRects.map((r) => r.width)) <= 1.5 &&
+          categoryTabRects.every((r, i) => i === 0 || Math.abs(r.left - categoryTabRects[i - 1].right) <= 1),
+          JSON.stringify({ tabs: [tabsRect.left, tabsRect.width], client: doc.documentElement.clientWidth, widths: categoryTabRects.map((r) => Math.round(r.width * 10) / 10) }),
+        );
+        const expectedTabIcons = { title: "title", icon: "face", plate: "badge", frame: "image", chara: "groups", partner: "auto_awesome" };
+        t("分类标签显示对应的 Material 图标",
+          categoryTabs.every((tab) => {
+            const iconEl = tab.querySelector(".tab-icon.material-icons");
+            return iconEl !== null && iconEl.textContent === expectedTabIcons[tab.dataset.typeTab] &&
+              win.getComputedStyle(iconEl).fontFamily.includes("Material Icons") &&
+              iconEl.getBoundingClientRect().width > 0 &&
+              tab.querySelector(".tab-label")?.textContent.trim().length > 0;
+          }),
+          categoryTabs.map((tab) => `${tab.dataset.typeTab}:${tab.querySelector(".tab-icon")?.textContent}`).join(","),
+        );
+        t("固定筛选栏位置与尺寸符合参考布局",
+          Math.abs(filterRect.top - 104) < 1 && Math.abs(filterRect.height - 64) < 1 && Math.abs(filterRect.left) < 1,
+        );
+        t("Roboto 与 Material Icons 字体加载成功", doc.fonts.check("16px Roboto") && doc.fonts.check("24px Material Icons"));
+        t("图标使用 Material Icons 字体", win.getComputedStyle(doc.querySelector(".app-bar .material-icons")).fontFamily.includes("Material Icons"));
+        t("桌面端页面无横向溢出", noOverflow(), `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);
+        t("称号图鉴总计 3,644 件", collectionCount() === 3644 && doc.querySelector("#collection-count").textContent.includes("称号"));
+        t("称号首屏至少渲染 24 件", cards().length >= 24, String(cards().length));
+        const firstRowTops = cards().slice(0, 5).map((el) => Math.round(el.getBoundingClientRect().top));
+        t("1440 宽度下卡片网格为 4 列",
+          Math.max(...firstRowTops.slice(0, 4)) - Math.min(...firstRowTops.slice(0, 4)) <= 1 && firstRowTops[4] > firstRowTops[0],
+          firstRowTops.join(","),
+        );
+        const firstTitleCard = cards()[0];
+        const firstTitle = item("title", 1);
+        const firstTitleKey = String(firstTitle.rare || "").toLowerCase();
+        const expectedTitleColor = ["bronze", "silver", "gold", "rainbow"].includes(firstTitleKey) ? firstTitleKey : "normal";
+        const firstBadge = firstTitleCard.querySelector(".title-content > .title-header > .title-color-wrapper");
+        const firstIndicator = firstBadge?.querySelector(".title-color-indicator");
+        const firstName = firstBadge?.querySelector("h3.title-name");
+        t("称号卡片保持参考站 CollectionTitle 组件结构",
+          firstBadge !== null && firstIndicator !== null && firstName !== null &&
+          firstIndicator.classList.contains(`title-color-${expectedTitleColor}`) &&
+          firstName.textContent === "新人出道" &&
+          firstTitleCard.querySelector(".title-info .collection-description")?.textContent === "はじめから所持" &&
+          firstTitleCard.querySelector(".title-info .collection-id")?.textContent === "#1",
+        );
+        const firstBadgeStyle = firstBadge ? win.getComputedStyle(firstBadge) : null;
+        const firstIndicatorStyle = firstIndicator ? win.getComputedStyle(firstIndicator) : null;
+        const firstNameStyle = firstName ? win.getComputedStyle(firstName) : null;
+        const firstBadgeRect = firstBadge?.getBoundingClientRect();
+        const firstIndicatorRect = firstIndicator?.getBoundingClientRect();
+        t("称号徽章尺寸、字体与配色与参考站一致",
+          ["flex", "inline-flex"].includes(firstBadgeStyle?.display) && firstBadgeStyle?.minWidth === "120px" &&
+          firstBadgeStyle?.maxWidth === "100%" && firstBadgeStyle?.justifyContent === "center" &&
+          firstIndicatorStyle?.position === "absolute" && firstIndicatorStyle?.borderRadius === "30px" &&
+          Math.abs(firstIndicatorRect.width - firstBadgeRect.width) < 1 &&
+          Math.abs(firstIndicatorRect.height - firstBadgeRect.height) < 1 &&
+          firstNameStyle?.fontSize === "16px" && firstNameStyle?.fontWeight === "500" &&
+          firstNameStyle?.paddingTop === "3px" && firstNameStyle?.paddingLeft === "20px" &&
+          firstNameStyle?.textAlign === "center" && firstNameStyle?.whiteSpace === "nowrap" &&
+          firstNameStyle?.overflowX === "auto" && firstNameStyle?.textOverflow !== "ellipsis",
+          JSON.stringify({
+            badge: [firstBadgeStyle?.display, firstBadgeStyle?.minWidth, firstBadgeStyle?.maxWidth],
+            indicator: [firstIndicatorStyle?.position, firstIndicatorStyle?.borderRadius],
+            name: [firstNameStyle?.fontSize, firstNameStyle?.fontWeight, firstNameStyle?.padding, firstNameStyle?.overflowX, firstNameStyle?.textOverflow],
+          }),
+        );
+        t("旧称号横幅与旧稀有度样式已不存在",
+          doc.querySelector(".title-graphic, .rare-normal, .rare-bronze, .rare-silver, .rare-gold, .rare-rainbow, .title-text, .detail-title-banner") === null,
+        );
+        t("随机称号卡片显示原表说明", cards()[1].querySelector(".collection-description")?.textContent === "每次游戏将从所有收藏中随机设置！");
+        const titleMore = doc.querySelector("#load-more-wrap [data-load-more]");
+        if (titleMore) {
+          const before = cards().length;
+          titleMore.click();
+          await waitFor(() => cards().length > before, 3000, "title load more").catch(() => {});
+          t("称号点击加载更多追加卡片", cards().length > before, `${before} -> ${cards().length}`);
+        } else {
+          t("称号自动加载更多已生效", cards().length > 24, String(cards().length));
+        }
+
+        // Tabs, card layouts, auto-loading
+        doc.querySelector('[data-type-tab="icon"]').click();
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="icon"]') && doc.querySelectorAll("#collections-grid .collection-card").length > 0, 4000, "icon tab");
+        await waitCount(1289, "icon count");
+        t("点击标签切换到头像并更新 URL", win.location.hash.startsWith("#/collections?type=icon") && doc.querySelector("#tab-icon").getAttribute("aria-selected") === "true", win.location.hash);
+        const iconOptionValues = [...doc.querySelectorAll("#collection-filter-menu [data-filter-value]")].map((el) => el.dataset.filterValue);
+        t("Material 筛选菜单仅包含所有与 191 个官方分类",
+          iconOptionValues.length === metaById.icon.genres.length + 1 &&
+          iconOptionValues.includes("genre:成绩") && !iconOptionValues.includes("fav") && !iconOptionValues.includes("genre:") &&
+          doc.querySelector("#collection-filter-menu .mdui-menu-divider") !== null,
+          `count=${iconOptionValues.length}`,
+        );
+        t("收藏品分类按 CollectionGenre id 升序并同步到筛选菜单",
+          data.meta.categories.every((meta) =>
+            meta.genres.every((genre, index, list) =>
+              typeof genre.id === "number" && (index === 0 || list[index - 1].id < genre.id),
+            ),
+          ) &&
+          JSON.stringify(iconOptionValues.filter((value) => value.startsWith("genre:")).map((value) => value.slice(6))) ===
+            JSON.stringify(metaById.icon.genres.map((genre) => genre.name)),
+          JSON.stringify(metaById.icon.genres.slice(0, 8).map((genre) => [genre.id, genre.name])),
+        );
+        t("筛选下拉为 Material Design 自定义菜单而非原生 select",
+          filterTrigger()?.tagName === "BUTTON" &&
+          doc.querySelector("select#collection-filter, .mdui-select select") === null &&
+          filterTrigger()?.getAttribute("role") === "combobox" &&
+          filterTrigger()?.getAttribute("aria-haspopup") === "listbox" &&
+          filterTrigger()?.getAttribute("aria-expanded") === "false" &&
+          doc.querySelector("#collection-filter-menu")?.getAttribute("role") === "listbox" &&
+          doc.querySelector("#collection-filter-menu")?.hidden === true &&
+          doc.querySelectorAll("#collection-filter-menu .mdui-menu-item").length === metaById.icon.genres.length + 1,
+        );
+        await loadImages("#collections-grid .collection-card img", "icon images");
+        const firstIcon = cards()[0];
+        t("头像卡片为参考站 80px 图标横排布局",
+          firstIcon.querySelector(".other-content.icon-layout .collection-image.square") !== null &&
+          firstIcon.querySelector(".collection-name")?.textContent === "デフォルト" &&
+          firstIcon.querySelector(".collection-description")?.textContent === "デフォルト" &&
+          firstIcon.querySelector(".collection-meta .collection-id")?.textContent === "#1" &&
+          Math.abs(firstIcon.querySelector(".collection-image.square").getBoundingClientRect().width - 80) < 1,
+        );
+        t("头像首屏图片加载成功", [...doc.querySelectorAll("#collections-grid .collection-card img")].slice(0, 12).every((img) => img.complete && img.naturalWidth > 0));
+        t("卡片内没有收藏按钮", doc.querySelectorAll(".card-favorite, [data-fav-key]").length === 0);
+
+        doc.querySelector('[data-type-tab="frame"]').click();
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="frame"]') && doc.querySelector("#collections-grid .other-content.plate-frame-layout"), 4000, "frame tab");
+        await waitCount(439, "frame count");
+        const firstFrameCard = cards()[0];
+        const frameImageRect = firstFrameCard.querySelector(".collection-image.frame").getBoundingClientRect();
+        t("背景卡片为 plate-frame-layout 并显示原始分类描述",
+          firstFrameCard.querySelector(".collection-image.frame") !== null &&
+          firstFrameCard.querySelector(".collection-description")?.textContent === "デフォルト" &&
+          firstFrameCard.querySelector(".collection-id-inline")?.textContent === "#1" &&
+          Math.abs(frameImageRect.width / frameImageRect.height - 1080 / 452) < 0.08,
+        );
+
+        doc.querySelector('[data-type-tab="chara"]').click();
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="chara"]') && doc.querySelector("#collections-grid .collection-card"), 4000, "chara tab");
+        await waitCount(1195, "chara count");
+        const firstCharaCard = cards()[0];
+        t("旅行伙伴卡片使用方形图、内联编号与原始区域描述",
+          firstCharaCard.querySelector(".collection-image.square") !== null &&
+          firstCharaCard.querySelector(".collection-id-inline")?.textContent === "#101" &&
+          firstCharaCard.querySelector(".collection-description")?.textContent === "はじまりのちほー" &&
+          firstCharaCard.querySelector(".collection-name")?.textContent === "でらっくま",
+        );
+
+        doc.querySelector('[data-type-tab="partner"]').click();
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="partner"]') && doc.querySelector("#collections-grid .collection-card img"), 4000, "partner tab");
+        await waitCount(27, "partner count");
+        await loadAll(27);
+        await waitFor(() => cards().length === 27, 5000, "partner all cards").catch(() => {});
+        const firstPartnerCard = cards()[0];
+        t("搭档图鉴共 27 件且全部可加载", cards().length === 27 && doc.querySelector("#load-more-wrap [data-load-more]") === null, String(cards().length));
+        t("搭档卡片不显示描述，保留编号",
+          firstPartnerCard.querySelector(".collection-description") === null &&
+          firstPartnerCard.querySelector(".collection-meta .collection-id")?.textContent === "#1" &&
+          (firstPartnerCard.querySelector(".collection-image.square")?.getAttribute("src") || "").includes("partners/1.webp"),
+        );
+
+        const activePartnerTab = doc.querySelector('[data-type-tab="partner"]');
+        activePartnerTab.focus();
+        activePartnerTab.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="chara"]'), 3000, "keyboard tab switch");
+        t("分类标签支持方向键切换并聚焦", doc.querySelector('.category-tab.is-active[data-type-tab="chara"]') !== null && doc.activeElement?.dataset.typeTab === "chara");
+
+        // Filter select & search
+        doc.querySelector('[data-type-tab="icon"]').click();
+        await waitCount(1289, "icon reset");
+        await waitFor(() => doc.querySelector("#collections-grid .other-content.icon-layout"), 3000, "icon layout again");
+        openFilterMenu();
+        await sleep(120);
+        const filterMenu = doc.querySelector("#collection-filter-menu");
+        const filterMenuStyle = win.getComputedStyle(filterMenu);
+        const filterTriggerRect = filterTrigger().getBoundingClientRect();
+        const filterMenuRect = filterMenu.getBoundingClientRect();
+        const selectedAll = filterMenu.querySelector('.mdui-menu-item[aria-selected="true"]');
+        t("打开下拉子菜单呈现 Material Design 菜单样式",
+          filterMenu.hidden === false && filterTrigger().getAttribute("aria-expanded") === "true" &&
+          doc.querySelector("#collection-select")?.classList.contains("is-open") &&
+          filterMenuStyle.position === "absolute" && filterMenuStyle.borderRadius === "12px" &&
+          filterMenuStyle.boxShadow !== "none" && filterMenuRect.top >= filterTriggerRect.bottom + 2 &&
+          filterMenuRect.left >= filterTriggerRect.left - 1,
+          JSON.stringify({ radius: filterMenuStyle.borderRadius, shadow: filterMenuStyle.boxShadow, top: filterMenuRect.top, triggerBottom: filterTriggerRect.bottom }),
+        );
+        t("Material 菜单显示选中项、分隔线与勾选标记",
+          selectedAll?.querySelector(".mdui-menu-item-label")?.textContent === "所有" &&
+          selectedAll?.querySelector(".mdui-menu-check")?.textContent === "check" &&
+          filterMenu.querySelectorAll('.mdui-menu-item[aria-selected="true"]').length === 1 &&
+          filterMenu.querySelector(".mdui-menu-divider")?.getAttribute("role") === "separator",
+        );
+        const filterTriggerEl = filterTrigger();
+        filterTriggerEl.focus();
+        filterTriggerEl.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+        await sleep(50);
+        t("键盘方向键打开菜单并聚焦当前选中项",
+          filterMenu.hidden === false && doc.activeElement?.classList.contains("mdui-menu-item") &&
+          doc.activeElement?.getAttribute("aria-selected") === "true",
+        );
+        doc.activeElement.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+        await sleep(30);
+        t("Material 菜单支持方向键移动焦点",
+          doc.activeElement !== selectedAll &&
+          doc.activeElement?.querySelector(".mdui-menu-item-label")?.textContent === metaById.icon.genres[0].name,
+          doc.activeElement?.textContent,
+        );
+        doc.activeElement.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        await sleep(50);
+        t("Esc 关闭菜单并把焦点交还筛选按钮",
+          filterMenu.hidden === true && filterTrigger().getAttribute("aria-expanded") === "false" &&
+          doc.activeElement === filterTrigger(),
+        );
+        filterTrigger().click();
+        await sleep(40);
+        doc.querySelector(".collections-container").dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }));
+        await sleep(50);
+        t("点击菜单外部自动关闭 Material 菜单",
+          filterMenu.hidden === true && filterTrigger().getAttribute("aria-expanded") === "false",
+        );
+        const achievement = metaById.icon.genres.find((g) => g.name === "成绩").count;
+        selectFilterValue("genre:成绩");
+        await waitCount(achievement, "achievement filter");
+        t("Material 菜单按官方中文分类筛选：成绩 = 87 件",
+          achievement === 87 && collectionCount() === 87 && selectedFilterLabel() === "成绩" &&
+          filterTrigger().getAttribute("aria-expanded") === "false" &&
+          filterOption("genre:成绩")?.getAttribute("aria-selected") === "true" &&
+          filterOption("all")?.getAttribute("aria-selected") === "false",
+        );
+        t("分类筛选写入 URL", decodeURIComponent(win.location.hash).includes("filter=genre:成绩"), win.location.hash);
+        await loadAll(achievement);
+        await waitFor(() => cards().length === achievement && doc.querySelector("#load-more-wrap [data-load-more]") === null, 8000, "load all achievement").catch(() => {});
+        t("筛选后可通过加载更多显示全部 87 件", cards().length === achievement, String(cards().length));
+
+        inputValue("#collection-search", "___no_such_item___");
+        await waitCount(0, "no result search");
+        t("无结果时显示空状态与清除筛选按钮", doc.querySelector(".collection-state") !== null && doc.querySelector(".collection-state [data-clear-filters]") !== null);
+        doc.querySelector("[data-clear-filters]").click();
+        await waitCount(1289, "clear filters");
+        t("空状态清除筛选恢复全部头像",
+          selectedFilterLabel() === "所有" && filterOption("all")?.getAttribute("aria-selected") === "true" &&
+          doc.querySelector("#collection-filter-menu")?.hidden === true &&
+          doc.querySelector("#collection-search").value === "" && cards().length >= 24,
+        );
+
+        const rawQuery = "はじめから所持";
+        inputValue("#collection-search", rawQuery);
+        const rawExpected = expectedSearch(rawQuery, "icon");
+        await waitCount(rawExpected, "raw japanese search");
+        t("搜索可命中日文原文说明并显示原文", collectionCount() === rawExpected && cards().some((card) => card.querySelector(".collection-description")?.textContent === "デフォルト"));
+        t("搜索词写入 URL", decodeURIComponent(win.location.hash).includes(`q=${rawQuery}`), win.location.hash);
+        doc.querySelector("#collection-search-clear").click();
+        await waitCount(1289, "clear raw search");
+        t("搜索清空按钮恢复全部结果", doc.querySelector("#collection-search").value === "" && cards().length >= 24);
+
+        inputValue("#collection-search", "初音ミク");
+        const hatsune = expectedSearch("初音ミク", "icon");
+        await waitCount(hatsune, "hatsune icon search");
+        t("头像内搜索「初音ミク」结果数正确", collectionCount() === hatsune, `${collectionCount()} vs ${hatsune}`);
+        doc.querySelector("#collection-search-clear").click();
+        await waitCount(1289, "clear hatsune");
+
+        doc.querySelector('[data-type-tab="frame"]').click();
+        await waitCount(439, "frame for raw description");
+        inputValue("#collection-search", "在「しゅわしゅわ区域」获得");
+        await waitFor(() => collectionCount() === 0, 5000, "translated phrase not searchable").catch(() => {});
+        t("旧版翻译后的说明不再出现于搜索索引", collectionCount() === 0 && doc.querySelector(".collection-state") !== null, `count=${collectionCount()}`);
+        doc.querySelector("[data-clear-filters]").click();
+        await waitCount(439, "clear frame search");
+        inputValue("#collection-search", "しゅわしゅわちほー complete");
+        const rawFrame = expectedSearch("しゅわしゅわちほー complete", "frame");
+        await waitCount(rawFrame, "raw frame search");
+        t("背景内可搜索原表英文/日文说明", rawFrame > 0 && collectionCount() === rawFrame, `${collectionCount()} vs ${rawFrame}`);
+        doc.querySelector("#collection-search-clear").click();
+        await waitCount(439, "clear frame raw");
+
+        // Dialog & original descriptions; no raw data for users
+        doc.querySelector('[data-type-tab="icon"]').click();
+        await waitCount(1289, "icon for dialog");
+        await waitFor(() => doc.querySelector('[data-open="icon:1"]'), 4000, "icon 1 card");
+        doc.querySelector('[data-open="icon:1"]').click();
+        await waitDialogOpen();
+        t("点击卡片打开 MDUI 风格详情弹窗", win.location.hash === "#/item/icon/1" && doc.querySelector("#detail-dialog")?.open === true, win.location.hash);
+        t("弹窗顶部栏保留关闭、标题、上一件与下一件",
+          doc.querySelector(".dialog-bar-title")?.textContent === "デフォルト" &&
+          doc.querySelector(".dialog-app-bar [data-detail-close]") !== null &&
+          doc.querySelector(".dialog-bar-actions [data-detail-prev]") !== null &&
+          doc.querySelector(".dialog-bar-actions [data-detail-next]") !== null &&
+          doc.querySelector("[data-detail-fav]") === null,
+        );
+        t("详情展示 140px 方形主图与信息行",
+          doc.querySelector(".collection-hero .detail-hero-image.square") !== null &&
+          doc.querySelectorAll(".collection-hero .collection-info-item").length >= 4 &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("#1") &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("头像") &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("デフォルト") &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("Ver 1.00"),
+        );
+        const detailTypeId = doc.querySelector("#detail-dialog .type-id");
+        t("详情类型行显示收藏品类型 ID",
+          detailTypeId?.dataset.typeId === "3" &&
+          detailTypeId?.textContent.trim() === "类型 ID 3" &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("头像"),
+          JSON.stringify({ typeId: detailTypeId?.dataset.typeId, text: detailTypeId?.textContent }),
+        );
+        t("详情获取说明完全等于原表 condRaw", doc.querySelector(".requirement-text")?.textContent === "はじめから所持" && item("icon", 1).condRaw === "はじめから所持");
+        const dialogText = doc.querySelector("#detail-dialog").innerText;
+        t("详情弹窗不显示原始数据折叠区与 JSON",
+          doc.querySelector("#detail-dialog .raw-data") === null &&
+          doc.querySelectorAll("#detail-dialog pre, #detail-dialog details").length === 0 &&
+          !dialogText.includes("原始数据") && !dialogText.includes("sourceDir") &&
+          !dialogText.includes("condRaw") && !dialogText.includes("isDefault") &&
+          !dialogText.includes("{") && !dialogText.includes("}") &&
+          !dialogText.includes(".xml"),
+        );
+        const clipboardWrites = [];
+        try {
+          Object.defineProperty(win.navigator, "clipboard", {
+            configurable: true,
+            value: {
+              writeText: (text) => {
+                clipboardWrites.push(text);
+                return Promise.resolve();
+              },
+            },
+          });
+        } catch (_) {}
+        doc.querySelector("[data-detail-copy]").click();
+        await waitFor(
+          () => (doc.querySelector("#snackbar")?.textContent || "").includes("已复制编号"),
+          2500,
+          "copy id feedback",
+        ).catch(() => {});
+        t("复制收藏品 ID 不带井号",
+          doc.querySelector("#snackbar")?.textContent === "已复制编号 1" &&
+          (clipboardWrites.length === 0 || clipboardWrites[0] === "1") &&
+          !appSource.includes("`#${state.currentItem.item.code}`") &&
+          appSource.includes("const text = state.currentItem.item.code;"),
+          JSON.stringify({ clipboardWrites, snackbar: doc.querySelector("#snackbar")?.textContent }),
+        );
+        doc.querySelector("[data-detail-next]").click();
+        await waitFor(() => win.location.hash === "#/item/icon/2", 3000, "detail next");
+        t("下一件切换内容并保留原文说明",
+          doc.querySelector(".dialog-bar-title")?.textContent === "从整体中随机选择" &&
+          doc.querySelector(".requirement-text")?.textContent === item("icon", 2).condRaw,
+        );
+        doc.querySelector("[data-detail-prev]").click();
+        await waitFor(() => win.location.hash === "#/item/icon/1", 3000, "detail prev");
+        t("上一件返回且首件上一件按钮禁用",
+          doc.querySelector(".dialog-bar-title")?.textContent === "デフォルト" &&
+          doc.querySelector("[data-detail-prev]")?.disabled === true &&
+          doc.querySelector("[data-detail-next]")?.disabled === false,
+        );
+        await closeDialog();
+        await waitFor(() => win.location.hash.startsWith("#/collections?type=icon"), 3000, "return from modal");
+        t("关闭详情返回原分类并保留列表", cards().length >= 24 && doc.querySelector("#detail-dialog")?.open === false);
+
+        await openDirect("partner", 11);
+        t("搭档弹窗说明为日文原文", doc.querySelector(".requirement-text")?.textContent === "乙姫のスタンプを10個集める" && !(doc.querySelector(".requirements")?.textContent || "").includes("收集"));
+        await closeDialog();
+
+        await openDirect("frame", 100101);
+        t("背景弹窗说明为原表原文且不含原始数据区",
+          doc.querySelector(".requirement-text")?.textContent === "しゅわしゅわちほー complete" &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("オリジナルちほー") &&
+          doc.querySelector(".raw-data") === null && !doc.querySelector("#detail-dialog").innerText.includes("frame100101"),
+        );
+        await closeDialog();
+
+        win.location.hash = "#/collections?type=title&q=258147";
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="title"]') && collectionCount() === 1 && cards().length === 1, 8000, "title 258147 search");
+        t("称号 258147 在卡片中按原样显示全角空格名称",
+          cards()[0].querySelector(".title-header > .title-color-wrapper h3.title-name")?.textContent === "\u3000" &&
+          cards()[0].querySelector(".collection-id")?.textContent === "#258147",
+        );
+        cards()[0].querySelector(".card-main").click();
+        await waitDialogOpen();
+        const titleDetailSummary = doc.querySelector(".collection-summary")?.textContent || "";
+        t("称号 258147 详情按原样显示名称、原始稀有度与原文说明",
+          doc.querySelector(".dialog-bar-title")?.textContent === "\u3000" &&
+          doc.querySelector(".requirement-text")?.textContent === "\u3000[でらっくす]/全難易度/ALL PERFECT" &&
+          titleDetailSummary.includes("Gold") && !titleDetailSummary.includes("黄金") && !titleDetailSummary.includes("普通") &&
+          doc.querySelector(".collection-note") === null &&
+          doc.querySelector(".raw-data") === null,
+        );
+        await closeDialog();
+
+        const longTitle = [...data.items.title].sort(
+          (a, b) => [...(b.name || "")].length - [...(a.name || "")].length,
+        )[0];
+        win.location.hash = `#/collections?type=title&q=${encodeURIComponent(longTitle.code)}`;
+        await waitFor(
+          () => doc.querySelector('.category-tab.is-active[data-type-tab="title"]') &&
+            cards().some((card) => card.querySelector(".collection-id")?.textContent === `#${longTitle.code}`),
+          8000,
+          "long title search",
+        );
+        const longTitleCard = cards().find(
+          (card) => card.querySelector(".collection-id")?.textContent === `#${longTitle.code}`,
+        );
+        const longTitleName = longTitleCard?.querySelector(".title-header > .title-color-wrapper h3.title-name");
+        t("超长称号在卡片内保留全文并可横向滚动",
+          longTitleName?.textContent === longTitle.name &&
+          longTitleName.scrollWidth > longTitleName.clientWidth + 1 &&
+          longTitleName.classList.contains("is-scrollable") &&
+          win.getComputedStyle(longTitleName).overflowX === "auto" &&
+          win.getComputedStyle(longTitleName).textOverflow !== "ellipsis" &&
+          win.getComputedStyle(longTitleName).whiteSpace === "nowrap",
+          JSON.stringify({ scrollWidth: longTitleName?.scrollWidth, clientWidth: longTitleName?.clientWidth }),
+        );
+        longTitleName.scrollLeft = 40;
+        t("超长称号卡片可实际横向滚动且不被省略号截断", longTitleName.scrollLeft > 0, String(longTitleName.scrollLeft));
+        longTitleCard.querySelector(".card-main").click();
+        await waitDialogOpen();
+        const longDetailName = doc.querySelector("#detail-dialog .collection-hero > .title-color-wrapper h3.title-name");
+        t("称号详情使用同一 CollectionTitle 徽章并支持横向滚动",
+          doc.querySelector("#detail-dialog .collection-hero > .title-color-wrapper") !== null &&
+          doc.querySelector("#detail-dialog .title-graphic, #detail-dialog .detail-title-banner") === null &&
+          longDetailName?.textContent === longTitle.name &&
+          longDetailName.scrollWidth > longDetailName.clientWidth + 1 &&
+          longDetailName.classList.contains("is-scrollable") &&
+          win.getComputedStyle(longDetailName).overflowX === "auto",
+          JSON.stringify({ scrollWidth: longDetailName?.scrollWidth, clientWidth: longDetailName?.clientWidth }),
+        );
+        await closeDialog();
+
+        await openDirect("chara", 559999);
+        t("停用旅行伙伴显示占位立绘与空说明状态",
+          doc.querySelector(".dialog-bar-title")?.textContent === "希望钥匙" &&
+          doc.querySelector(".detail-placeholder") !== null &&
+          doc.querySelector(".detail-hero-image") === null &&
+          doc.querySelector(".requirements-empty")?.textContent === "暂无获取说明" &&
+          (doc.querySelector(".collection-note")?.textContent || "").includes("停用"),
+        );
+        await closeDialog();
+
+        await openDirect("partner", 27);
+        t("版权搭档仅显示搭档图标且说明保留原文",
+          doc.querySelector(".dialog-bar-title")?.textContent === "ずんだもん" &&
+          (doc.querySelector(".detail-hero-image")?.getAttribute("src") || "").endsWith("/partners/27.webp") &&
+          doc.querySelector(".requirement-text")?.textContent === "ずんだもんのスタンプを5個集める" &&
+          (doc.querySelector(".collection-note")?.textContent || "").includes("版权联动") &&
+          (doc.querySelector(".collection-summary")?.textContent || "").includes("版权联动"),
+        );
+        await closeDialog();
+
+        // Removed routes & legacy favorites filter redirect
+        win.location.hash = "#/favorites";
+        await waitFor(() => win.location.hash === "#/collections" && doc.querySelector('.category-tab.is-active[data-type-tab="title"]') && cards().length > 0, 6000, "favorites redirect");
+        t("访问 #/favorites 会重定向到藏品页", doc.querySelector(".collections-page") !== null && doc.querySelector(".favorites-page, .nav-item[data-nav='favorites'], a[href*='#/favorites']") === null);
+        win.location.hash = "#/about";
+        await waitFor(() => win.location.hash === "#/collections" && doc.querySelector('.category-tab.is-active[data-type-tab="title"]') && cards().length > 0, 6000, "about redirect").catch(() => {});
+        t("访问 #/about 会重定向到藏品页", win.location.hash === "#/collections" && doc.querySelector(".about-page") === null && doc.body.innerText.includes("新人出道"));
+        win.location.hash = "#/collections?type=icon&filter=fav";
+        await waitFor(() => win.location.hash === "#/collections?type=icon" && collectionCount() === 1289 && doc.querySelector('.category-tab.is-active[data-type-tab="icon"]'), 6000, "legacy fav filter");
+        t("旧版已收藏筛选参数被清理并恢复全部头像",
+          selectedFilterLabel() === "所有" && filterOption("all")?.getAttribute("aria-selected") === "true" &&
+          collectionCount() === 1289,
+          win.location.hash,
+        );
+
+        // Theme & keyboard shortcut
+        const beforeTheme = doc.documentElement.dataset.theme;
+        doc.querySelector("#theme-toggle").click();
+        await sleep(100);
+        const afterTheme = doc.documentElement.dataset.theme;
+        t("主题按钮切换 data-theme 并更新图标",
+          beforeTheme !== afterTheme && doc.querySelector("#theme-icon").textContent === "light_mode" &&
+          doc.querySelector("#theme-toggle").getAttribute("aria-label").includes("浅色"),
+          `${beforeTheme}->${afterTheme}`,
+        );
+        t("主题偏好写入 localStorage 与 theme-color",
+          localStorage.getItem(THEME_KEY) === "dark" && doc.querySelector('meta[name="theme-color"]').getAttribute("content") === "#1b1b1f",
+        );
+        doc.querySelector("#theme-toggle").click();
+        await sleep(100);
+        t("再次切换恢复浅色主题", doc.documentElement.dataset.theme === "light" && doc.querySelector("#theme-icon").textContent === "dark_mode");
+
+        doc.querySelector("#collection-search").blur();
+        doc.body.dispatchEvent(new win.KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+        await sleep(80);
+        t("按 / 快捷聚焦搜索框", doc.activeElement?.id === "collection-search");
+
+        // Mobile layout (390 x 844)
+        frame.style.width = "390px";
+        frame.style.height = "844px";
+        await sleep(320);
+        win.dispatchEvent(new win.Event("resize"));
+        win.location.hash = "#/collections?type=icon";
+        await waitFor(() => doc.querySelector('.collections-page .category-tab.is-active[data-type-tab="icon"]') && doc.querySelectorAll("#collections-grid .collection-card").length > 0, 5000, "mobile icon view");
+        await waitCount(1289, "mobile icon count");
+        t("移动端同样完全移除侧边导航与底部导航",
+          doc.querySelector(".nav-rail, .nav-bottom, .nav-item, nav") === null &&
+          doc.querySelectorAll(".nav-label, [data-focus-search]").length === 0,
+        );
+        const mobileBar = doc.querySelector(".app-bar").getBoundingClientRect();
+        const mobileInner = doc.querySelector(".app-bar-inner").getBoundingClientRect();
+        const mobileLogo = doc.querySelector(".app-bar-brand img.brand-logo");
+        t("移动端顶栏与视口同宽且正常显示 Logo",
+          Math.abs(mobileBar.left) <= 1 && Math.abs(mobileBar.width - doc.documentElement.clientWidth) <= 1 &&
+          mobileBar.right <= win.innerWidth + 1 &&
+          Math.abs(mobileInner.width - mobileBar.width) <= 1 &&
+          mobileLogo !== null && mobileLogo.complete && mobileLogo.naturalWidth > 0 &&
+          Math.abs(mobileLogo.getBoundingClientRect().width - 32) <= 1,
+          JSON.stringify({ bar: [mobileBar.left, mobileBar.width], inner: mobileInner.width, client: doc.documentElement.clientWidth, viewport: win.innerWidth, logo: mobileLogo?.getBoundingClientRect().width }),
+        );
+        t("移动端页面无横向溢出", noOverflow(), `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);
+        const mTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
+        const mTabsEl = doc.querySelector(".category-tabs");
+        const mFilter = doc.querySelector(".filter-bar").getBoundingClientRect();
+        t("移动端标签与筛选栏贴齐视口并保持固定位置",
+          Math.abs(mTabs.left) < 1 && Math.abs(mTabs.top - 56) < 1 && Math.abs(mFilter.left) < 1 && Math.abs(mFilter.top - 104) < 1 &&
+          mFilter.right <= win.innerWidth + 1,
+          JSON.stringify({ tabs: [mTabs.left, mTabs.top, mTabs.right], filter: [mFilter.left, mFilter.top, mFilter.right], innerWidth: win.innerWidth }),
+        );
+        t("移动端分类栏与网页同宽、显示图标且可横向滚动",
+          Math.abs(mTabs.width - doc.documentElement.clientWidth) <= 1 &&
+          doc.querySelectorAll(".category-tab .tab-icon.material-icons").length === 6 &&
+          [...doc.querySelectorAll(".category-tab .tab-icon.material-icons")].every((el) => el.getBoundingClientRect().width > 0) &&
+          mTabsEl.scrollWidth > mTabsEl.clientWidth + 1,
+          JSON.stringify({ tabsWidth: mTabs.width, client: doc.documentElement.clientWidth, scrollWidth: mTabsEl.scrollWidth, tabClient: mTabsEl.clientWidth }),
+        );
+        const mCards = cards();
+        t("移动端 390px 宽度下卡片为单列", mCards.length >= 2 && mCards[1].getBoundingClientRect().top > mCards[0].getBoundingClientRect().bottom - 2);
+        t("移动端筛选下拉与搜索框完整显示",
+          doc.querySelector("#collection-filter").getBoundingClientRect().width >= 70 &&
+          doc.querySelector("#collection-search").getBoundingClientRect().width > 120 &&
+          doc.querySelector("#collection-search").getBoundingClientRect().right <= win.innerWidth,
+        );
+        openFilterMenu();
+        await sleep(120);
+        const mobileMenu = doc.querySelector("#collection-filter-menu");
+        const mobileMenuRect = mobileMenu.getBoundingClientRect();
+        t("移动端 Material 下拉菜单完整显示在视口内",
+          mobileMenu.hidden === false && mobileMenuRect.left >= 0 &&
+          mobileMenuRect.right <= win.innerWidth + 1 && mobileMenuRect.bottom <= win.innerHeight + 1 &&
+          win.getComputedStyle(mobileMenu).borderRadius === "12px",
+          JSON.stringify({ left: mobileMenuRect.left, right: mobileMenuRect.right, bottom: mobileMenuRect.bottom, viewport: [win.innerWidth, win.innerHeight] }),
+        );
+        doc.querySelector(".collections-container").dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }));
+        await sleep(40);
+        t("移动端点击外部关闭 Material 下拉菜单", mobileMenu.hidden === true);
+        await loadImages("#collections-grid .collection-card img", "mobile icon images");
+        t("移动端卡片图片正常加载", [...doc.querySelectorAll("#collections-grid .collection-card img")].slice(0, 6).every((img) => img.complete && img.naturalWidth > 0));
+
+        doc.querySelector('#collections-grid .card-main[data-open]').click();
+        await waitDialogOpen();
+        await sleep(280);
+        const dialogEl = doc.querySelector("#detail-dialog");
+        const dRect = dialogEl.getBoundingClientRect();
+        const heroEl = dialogEl.querySelector(".collection-hero");
+        t("移动端详情弹窗为全屏 Dialog",
+          Math.abs(dRect.width - win.innerWidth) <= 2 && Math.abs(dRect.height - win.innerHeight) <= 2 &&
+          win.getComputedStyle(dialogEl).borderRadius === "0px",
+          JSON.stringify({ rect: [dRect.width, dRect.height], viewport: [win.innerWidth, win.innerHeight], radius: win.getComputedStyle(dialogEl).borderRadius }),
+        );
+        t("移动端详情主图与信息列纵向排列", win.getComputedStyle(heroEl).flexDirection === "column");
+        t("移动端详情无横向溢出", noOverflow() && dialogEl.scrollWidth <= dialogEl.clientWidth + 1, `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);
+        t("移动端详情仍显示原表说明且无原始数据区",
+          dialogEl.querySelector(".requirement-text")?.textContent === item("icon", 1).condRaw &&
+          dialogEl.querySelector(".raw-data") === null && dialogEl.querySelectorAll("pre, details").length === 0,
+        );
+        await closeDialog();
+        await waitFor(() => win.location.hash.startsWith("#/collections?type=icon"), 3000, "mobile close modal");
+        t("移动端关闭弹窗返回收藏列表", doc.querySelectorAll("#collections-grid .collection-card").length > 0);
+
+        doc.querySelector("#collection-search").blur();
+        doc.body.dispatchEvent(new win.KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+        await sleep(80);
+        t("无侧栏搜索按钮时仍可按 / 聚焦主页搜索框", doc.activeElement?.id === "collection-search");
+        doc.querySelector("#collection-search").blur();
+        doc.querySelector('[data-type-tab="partner"]').click();
+        await waitFor(() => doc.querySelector('.category-tab.is-active[data-type-tab="partner"]'), 4000, "mobile partner tab");
+        await waitCount(27, "mobile partner count");
+        t("移动端可切换搭档标签且无横向溢出", collectionCount() === 27 && noOverflow());
+
+        const uniqueErrors = [...new Set(runtimeErrors)];
+        t("全程无未捕获脚本错误", uniqueErrors.length === 0, uniqueErrors.join(" ; ").slice(0, 500));
+
+        document.title = `SDGB Selftest · ${failCount === 0 ? "PASS" : "FAIL"} ${passCount}/${passCount + failCount}`;
+        record("SUMMARY", failCount === 0, `${passCount} passed, ${failCount} failed`);
+      }
+
+      try {
+        await run();
+      } catch (error) {
+        document.title = `SDGB Selftest · FAIL ${passCount}/${passCount + failCount}`;
+        record("FATAL", false, `${error.name}: ${error.message}`);
+        record("SUMMARY", false, `${passCount} passed, ${failCount} failed (aborted)`);
+      } finally {
+        if (originalTheme === null) localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, originalTheme);
+      }
+    })();
+  </script>
+</body>
+</html>

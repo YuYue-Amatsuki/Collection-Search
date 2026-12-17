@@ -1,0 +1,3 @@
+# Runtime dependencies for site/tools/build_catalog.py
+Pillow>=10
+UnityPy>=1.25
