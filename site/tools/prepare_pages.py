@@ -111,10 +111,15 @@ def main() -> int:
             print(f"[ERROR] Missing site runtime item: {required}", file=sys.stderr)
             return 2
 
-    # Regenerate only our own deployment folder.
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    # Regenerate only our own deployment folder. Clear children instead of
+    # deleting the docs/ root itself so an open handle on the directory (for
+    # example a terminal or browser preview) cannot interrupt the rebuild.
+    out.mkdir(parents=True, exist_ok=True)
+    for child in out.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
 
     for name in RUNTIME_FILES:
         shutil.copy2(SITE_DIR / name, out / name)

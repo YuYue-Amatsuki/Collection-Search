@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <title>SDGB Archive · 精简版自测</title>
   <style>
-    body { margin: 0; padding: 16px; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f6f3fb; color: #1b1b21; }
+    body { margin: 0; padding: 16px; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #fff0f5; color: #22191d; }
     h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; }
-    iframe { display: block; width: 1440px; height: 900px; border: 2px solid #5b5ba8; border-radius: 10px; background: #fff; }
+    iframe { display: block; width: 1440px; height: 900px; border: 2px solid #ff699d; border-radius: 10px; background: #fff; }
     pre { margin: 0 0 14px; padding: 16px; white-space: pre-wrap; font: 13px/1.65 Consolas, "Microsoft YaHei", monospace; background: #fff; border: 1px solid #c9c5d0; border-radius: 10px; }
   </style>
 </head>
@@ -266,17 +266,22 @@
           Math.abs(appBarRect.width - doc.documentElement.clientWidth) <= 1,
           JSON.stringify({ bar: [appBarRect.left, appBarRect.width], inner: appInnerRect.width, layout: layoutRect.width, client: doc.documentElement.clientWidth }),
         );
-        t("页面已完全移除侧边栏与底部导航",
+        t("页面已完全移除侧边栏与旧版独立底栏",
           doc.querySelector(".nav-rail, .nav-bottom, .nav-item, nav, [data-focus-search]") === null &&
           !appSource.includes("nav-item") && !appSource.includes("updateNav"),
         );
         t("页面不存在收藏夹与关于入口",
           doc.querySelector('a[href*="favorites"], a[href*="about"], [data-fav-key], .card-favorite, [data-export-favs], [data-detail-fav], .favorites-page, .about-page') === null,
         );
-        const tabsRect = doc.querySelector(".category-tabs").getBoundingClientRect();
+        const tabsEl = doc.querySelector(".category-tabs");
+        const tabsRect = tabsEl.getBoundingClientRect();
         const filterRect = doc.querySelector(".filter-bar").getBoundingClientRect();
-        t("固定分类标签位置与尺寸符合参考布局",
-          Math.abs(tabsRect.top - 56) < 1 && Math.abs(tabsRect.height - 48) < 1 && Math.abs(tabsRect.left) < 1,
+        t("分类栏改为固定在页面底部的 Material Design 底栏",
+          Math.abs(tabsRect.bottom - win.innerHeight) < 1 &&
+          Math.abs(tabsRect.height - 76) < 1 && Math.abs(tabsRect.left) < 1 &&
+          Math.abs(filterRect.top - 56) < 1 &&
+          win.getComputedStyle(tabsEl).position === "fixed",
+          JSON.stringify({ tabs: [tabsRect.top, tabsRect.bottom, tabsRect.height], filterTop: filterRect.top, viewport: win.innerHeight }),
         );
         const categoryTabs = [...doc.querySelectorAll(".category-tab")];
         const categoryTabRects = categoryTabs.map((el) => el.getBoundingClientRect());
@@ -299,8 +304,20 @@
           }),
           categoryTabs.map((tab) => `${tab.dataset.typeTab}:${tab.querySelector(".tab-icon")?.textContent}`).join(","),
         );
-        t("固定筛选栏位置与尺寸符合参考布局",
-          Math.abs(filterRect.top - 104) < 1 && Math.abs(filterRect.height - 64) < 1 && Math.abs(filterRect.left) < 1,
+        const activeTabIcon = doc.querySelector(".category-tab.is-active .tab-icon");
+        const inactiveTabIcon = doc.querySelector(".category-tab:not(.is-active) .tab-icon");
+        const activeIconStyle = win.getComputedStyle(activeTabIcon);
+        const inactiveIconStyle = win.getComputedStyle(inactiveTabIcon);
+        t("底栏遵循 Material 3 图标胶囊激活指示器",
+          activeIconStyle.width === "48px" && activeIconStyle.height === "28px" &&
+          activeIconStyle.borderRadius === "14px" &&
+          activeIconStyle.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+          inactiveIconStyle.backgroundColor === "rgba(0, 0, 0, 0)" &&
+          activeIconStyle.backgroundColor !== inactiveIconStyle.backgroundColor,
+          JSON.stringify({ active: [activeIconStyle.width, activeIconStyle.height, activeIconStyle.borderRadius, activeIconStyle.backgroundColor], inactive: inactiveIconStyle.backgroundColor }),
+        );
+        t("筛选栏固定在顶栏下方 56px 且高度 64px",
+          Math.abs(filterRect.top - 56) < 1 && Math.abs(filterRect.height - 64) < 1 && Math.abs(filterRect.left) < 1,
         );
         t("Roboto 与 Material Icons 字体加载成功", doc.fonts.check("16px Roboto") && doc.fonts.check("24px Material Icons"));
         t("图标使用 Material Icons 字体", win.getComputedStyle(doc.querySelector(".app-bar .material-icons")).fontFamily.includes("Material Icons"));
@@ -764,11 +781,19 @@
           `${beforeTheme}->${afterTheme}`,
         );
         t("主题偏好写入 localStorage 与 theme-color",
-          localStorage.getItem(THEME_KEY) === "dark" && doc.querySelector('meta[name="theme-color"]').getAttribute("content") === "#1b1b1f",
+          localStorage.getItem(THEME_KEY) === "dark" && doc.querySelector('meta[name="theme-color"]').getAttribute("content") === "#1d1216",
         );
         doc.querySelector("#theme-toggle").click();
         await sleep(100);
         t("再次切换恢复浅色主题", doc.documentElement.dataset.theme === "light" && doc.querySelector("#theme-icon").textContent === "dark_mode");
+        const rootThemeStyle = win.getComputedStyle(doc.documentElement);
+        t("网页主题色为 #ff699d 粉色系",
+          rootThemeStyle.getPropertyValue("--theme-seed").trim().toLowerCase() === "#ff699d" &&
+          rootThemeStyle.getPropertyValue("--md-primary").trim().toLowerCase() === "#ff699d" &&
+          rootThemeStyle.getPropertyValue("--md-secondary-container").trim().toLowerCase() === "#ff9dbb" &&
+          doc.querySelector('meta[name="theme-color"]').getAttribute("content") === "#fff8fa",
+          JSON.stringify({ seed: rootThemeStyle.getPropertyValue("--theme-seed").trim(), primary: rootThemeStyle.getPropertyValue("--md-primary").trim(), secondaryContainer: rootThemeStyle.getPropertyValue("--md-secondary-container").trim(), meta: doc.querySelector('meta[name="theme-color"]').getAttribute("content") }),
+        );
 
         doc.querySelector("#collection-search").blur();
         doc.body.dispatchEvent(new win.KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
@@ -783,7 +808,7 @@
         win.location.hash = "#/collections?type=icon";
         await waitFor(() => doc.querySelector('.collections-page .category-tab.is-active[data-type-tab="icon"]') && doc.querySelectorAll("#collections-grid .collection-card").length > 0, 5000, "mobile icon view");
         await waitCount(1289, "mobile icon count");
-        t("移动端同样完全移除侧边导航与底部导航",
+        t("移动端保留底栏且无旧版侧边导航与独立底栏",
           doc.querySelector(".nav-rail, .nav-bottom, .nav-item, nav") === null &&
           doc.querySelectorAll(".nav-label, [data-focus-search]").length === 0,
         );
@@ -826,17 +851,24 @@
         const mTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
         const mTabsEl = doc.querySelector(".category-tabs");
         const mFilter = doc.querySelector(".filter-bar").getBoundingClientRect();
-        t("移动端标签与筛选栏贴齐视口并保持固定位置",
-          Math.abs(mTabs.left) < 1 && Math.abs(mTabs.top - 56) < 1 && Math.abs(mFilter.left) < 1 && Math.abs(mFilter.top - 104) < 1 &&
+        t("移动端 Material 底栏固定在视口底部且筛选栏移至顶栏下方",
+          Math.abs(mTabs.left) < 1 && Math.abs(mTabs.bottom - win.innerHeight) < 1 &&
+          Math.abs(mTabs.height - 64) < 1 && Math.abs(mFilter.left) < 1 && Math.abs(mFilter.top - 56) < 1 &&
           mFilter.right <= win.innerWidth + 1,
-          JSON.stringify({ tabs: [mTabs.left, mTabs.top, mTabs.right], filter: [mFilter.left, mFilter.top, mFilter.right], innerWidth: win.innerWidth }),
+          JSON.stringify({ tabs: [mTabs.left, mTabs.top, mTabs.right, mTabs.bottom, mTabs.height], filter: [mFilter.left, mFilter.top, mFilter.right], innerWidth: win.innerWidth, innerHeight: win.innerHeight }),
         );
-        t("移动端分类栏与网页同宽、显示图标且可横向滚动",
+        const mTabRects = [...doc.querySelectorAll(".category-tab")].map((el) => el.getBoundingClientRect());
+        const mTabLabels = [...doc.querySelectorAll(".category-tab .tab-label")];
+        const collectionsPaddingBottom = parseFloat(win.getComputedStyle(doc.querySelector(".collections-container")).paddingBottom);
+        t("移动端底栏六类入口均分整行完整显示并为内容预留底部空间",
           Math.abs(mTabs.width - doc.documentElement.clientWidth) <= 1 &&
           doc.querySelectorAll(".category-tab .tab-icon.material-icons").length === 6 &&
           [...doc.querySelectorAll(".category-tab .tab-icon.material-icons")].every((el) => el.getBoundingClientRect().width > 0) &&
-          mTabsEl.scrollWidth > mTabsEl.clientWidth + 1,
-          JSON.stringify({ tabsWidth: mTabs.width, client: doc.documentElement.clientWidth, scrollWidth: mTabsEl.scrollWidth, tabClient: mTabsEl.clientWidth }),
+          mTabRects.every((r, i) => r.width > 30 && r.left >= mTabs.left - 1 && r.right <= mTabs.right + 1 && (i === 0 || Math.abs(r.left - mTabRects[i - 1].right) <= 1)) &&
+          mTabLabels.every((el) => el.scrollWidth <= el.clientWidth + 1) &&
+          mTabsEl.scrollWidth <= mTabsEl.clientWidth + 1 &&
+          collectionsPaddingBottom >= mTabs.height + 20,
+          JSON.stringify({ tabsWidth: mTabs.width, client: doc.documentElement.clientWidth, scrollWidth: mTabsEl.scrollWidth, tabWidths: mTabRects.map((r) => Math.round(r.width)), paddingBottom: collectionsPaddingBottom }),
         );
         const mCards = cards();
         t("移动端 390px 宽度下卡片为单列", mCards.length >= 2 && mCards[1].getBoundingClientRect().top > mCards[0].getBoundingClientRect().bottom - 2);
@@ -901,11 +933,11 @@
         const hiddenBar = doc.querySelector(".app-bar").getBoundingClientRect();
         const hiddenTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
         const hiddenFilter = doc.querySelector(".filter-bar").getBoundingClientRect();
-        t("页面向下滚动时顶栏收起并让出顶部空间",
+        t("页面向下滚动时顶栏收起且筛选栏上移而底栏保持固定",
           doc.documentElement.classList.contains("topbar-hidden") &&
-          hiddenBar.bottom <= 1 && Math.abs(hiddenTabs.top) <= 1 && Math.abs(hiddenFilter.top - 48) <= 1 &&
+          hiddenBar.bottom <= 1 && Math.abs(hiddenTabs.bottom - win.innerHeight) <= 1 && Math.abs(hiddenFilter.top) <= 1 &&
           win.scrollY >= 420,
-          JSON.stringify({ scrollY: win.scrollY, bar: [hiddenBar.top, hiddenBar.bottom], tabsTop: hiddenTabs.top, filterTop: hiddenFilter.top }),
+          JSON.stringify({ scrollY: win.scrollY, bar: [hiddenBar.top, hiddenBar.bottom], tabsBottom: hiddenTabs.bottom, filterTop: hiddenFilter.top }),
         );
         win.scrollTo(0, 330);
         await waitFor(() => !doc.documentElement.classList.contains("topbar-hidden"), 2000, "topbar reveal on scroll up");
@@ -920,10 +952,10 @@
         await sleep(340);
         t("页面上滑时顶栏展开并在回到顶部时保持展开",
           Math.abs(shownBar.top) <= 1 && Math.abs(shownBar.bottom - 56) <= 1 &&
-          Math.abs(shownTabs.top - 56) <= 1 && Math.abs(shownFilter.top - 104) <= 1 &&
+          Math.abs(shownTabs.bottom - win.innerHeight) <= 1 && Math.abs(shownFilter.top - 56) <= 1 &&
           !doc.documentElement.classList.contains("topbar-hidden") && win.scrollY === 0 &&
           Math.abs(doc.querySelector(".app-bar").getBoundingClientRect().top) <= 1,
-          JSON.stringify({ scrollY: win.scrollY, bar: [shownBar.top, shownBar.bottom], tabsTop: shownTabs.top, filterTop: shownFilter.top }),
+          JSON.stringify({ scrollY: win.scrollY, bar: [shownBar.top, shownBar.bottom], tabsBottom: shownTabs.bottom, filterTop: shownFilter.top }),
         );
         t("顶栏收起与展开不引入横向溢出", noOverflow());
 

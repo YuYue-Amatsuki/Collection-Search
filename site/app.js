@@ -348,7 +348,7 @@ function updateThemeButton() {
   dom.themeToggle.setAttribute('aria-label', label);
   dom.themeToggle.title = label;
   const metaTheme = $('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', dark ? '#1b1b1f' : '#fefbff');
+  if (metaTheme) metaTheme.setAttribute('content', dark ? '#1d1216' : '#fff8fa');
 }
 
 function toggleTheme() {
@@ -499,7 +499,6 @@ function renderCollectionsView() {
     .join('');
   dom.view.innerHTML = `
     <div class="collections-page">
-      <div class="category-tabs" id="category-tabs" role="tablist" aria-label="收藏品类别">${tabs}</div>
       <div class="filter-bar">
         <div class="mdui-select" id="collection-select">
           <button class="mdui-select-trigger" id="collection-filter" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="collection-filter-menu" aria-label="筛选收藏品">
@@ -520,6 +519,7 @@ function renderCollectionsView() {
         <div class="collections-grid" id="collections-grid" role="tabpanel" aria-labelledby="tab-${view.type}"></div>
         <div id="load-more-wrap"></div>
       </div>
+      <div class="category-tabs" id="category-tabs" role="tablist" aria-label="收藏品类别">${tabs}</div>
     </div>`;
 
   const tabsEl = $('#category-tabs');
