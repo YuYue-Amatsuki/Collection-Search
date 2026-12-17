@@ -28,6 +28,7 @@ const state = {
   searchDebounce: null,
   observer: null,
   snackbarTimer: null,
+  snackbarHideTimer: null,
 };
 
 const dom = {};
@@ -54,12 +55,40 @@ function displayName(item) {
    Snackbar, modal lock, ripple
    -------------------------------------------------------------------------- */
 
+function raiseSnackbarToTopLayer(forceOpen = false) {
+  if (!dom.snackbar || typeof dom.snackbar.showPopover !== 'function') return;
+  if (!forceOpen && !dom.snackbar.classList.contains('is-visible')) return;
+  try {
+    // Manual popovers live in the browser top layer. Re-showing moves the
+    // toast above a modal <dialog> that was opened after it.
+    if (dom.snackbar.matches(':popover-open')) dom.snackbar.hidePopover();
+    dom.snackbar.showPopover();
+  } catch (_) {
+    /* Popover API unavailable or blocked: fixed z-index remains the fallback. */
+  }
+}
+
 function showSnackbar(message) {
   if (!dom.snackbar) return;
   dom.snackbar.textContent = message;
-  dom.snackbar.classList.add('is-visible');
   clearTimeout(state.snackbarTimer);
-  state.snackbarTimer = setTimeout(() => dom.snackbar.classList.remove('is-visible'), 2600);
+  clearTimeout(state.snackbarHideTimer);
+  raiseSnackbarToTopLayer(true);
+  dom.snackbar.classList.remove('is-visible');
+  void dom.snackbar.offsetWidth;
+  dom.snackbar.classList.add('is-visible');
+  state.snackbarTimer = setTimeout(() => {
+    dom.snackbar.classList.remove('is-visible');
+    state.snackbarHideTimer = setTimeout(() => {
+      if (typeof dom.snackbar.hidePopover === 'function' && dom.snackbar.matches(':popover-open')) {
+        try {
+          dom.snackbar.hidePopover();
+        } catch (_) {
+          /* best effort */
+        }
+      }
+    }, 220);
+  }, 2600);
 }
 
 function syncModalLock() {
@@ -1038,6 +1067,7 @@ function showDetail(cat, id) {
   if (!dom.detailDialog.open) {
     dom.detailDialog.showModal();
     syncModalLock();
+    raiseSnackbarToTopLayer();
   }
   refreshTitleMarquees();
   return true;

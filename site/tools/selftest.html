@@ -581,7 +581,7 @@
         const detailTypeId = doc.querySelector("#detail-dialog .type-id");
         t("详情类型行显示收藏品类型 ID",
           detailTypeId?.dataset.typeId === "3" &&
-          detailTypeId?.textContent.trim() === "类型 ID 3" &&
+          detailTypeId?.textContent.trim() === "ID: 3" &&
           (doc.querySelector(".collection-summary")?.textContent || "").includes("头像"),
           JSON.stringify({ typeId: detailTypeId?.dataset.typeId, text: detailTypeId?.textContent }),
         );
@@ -609,16 +609,28 @@
         } catch (_) {}
         doc.querySelector("[data-detail-copy]").click();
         await waitFor(
-          () => (doc.querySelector("#snackbar")?.textContent || "").includes("已复制编号"),
+          () => (doc.querySelector("#snackbar")?.textContent || "") === "已复制 1",
           2500,
           "copy id feedback",
         ).catch(() => {});
         t("复制收藏品 ID 不带井号",
-          doc.querySelector("#snackbar")?.textContent === "已复制编号 1" &&
+          doc.querySelector("#snackbar")?.textContent === "已复制 1" &&
           (clipboardWrites.length === 0 || clipboardWrites[0] === "1") &&
           !appSource.includes("`#${state.currentItem.item.code}`") &&
           appSource.includes("const text = state.currentItem.item.code;"),
           JSON.stringify({ clipboardWrites, snackbar: doc.querySelector("#snackbar")?.textContent }),
+        );
+        await sleep(280);
+        const toastEl = doc.querySelector("#snackbar");
+        const toastRect = toastEl.getBoundingClientRect();
+        const toastStyle = win.getComputedStyle(toastEl);
+        t("详情弹窗打开时底部 toast 始终位于最顶层",
+          doc.querySelector("#detail-dialog")?.open === true &&
+          toastEl.matches(":popover-open") &&
+          toastRect.width > 0 && toastRect.height > 0 &&
+          toastRect.top >= 0 && toastRect.bottom <= win.innerHeight + 1 &&
+          toastStyle.position === "fixed" && Number(toastStyle.opacity) > 0.9,
+          JSON.stringify({ popoverOpen: toastEl.matches(":popover-open"), rect: [toastRect.left, toastRect.top, toastRect.right, toastRect.bottom], position: toastStyle.position, opacity: toastStyle.opacity }),
         );
         doc.querySelector("[data-detail-next]").click();
         await waitFor(() => win.location.hash === "#/item/icon/2", 3000, "detail next");
@@ -786,6 +798,30 @@
           Math.abs(mobileLogo.getBoundingClientRect().width - 32) <= 1,
           JSON.stringify({ bar: [mobileBar.left, mobileBar.width], inner: mobileInner.width, client: doc.documentElement.clientWidth, viewport: win.innerWidth, logo: mobileLogo?.getBoundingClientRect().width }),
         );
+        frame.style.width = "340px";
+        await sleep(320);
+        win.dispatchEvent(new win.Event("resize"));
+        await sleep(180);
+        const narrowSub = doc.querySelector(".app-bar-title-sub");
+        const narrowSubRect = narrowSub.getBoundingClientRect();
+        const narrowTitleRect = doc.querySelector(".app-bar-title").getBoundingClientRect();
+        const narrowBarRect = doc.querySelector(".app-bar").getBoundingClientRect();
+        t("窄屏手机（340px）顶栏副标题完整可见",
+          win.getComputedStyle(narrowSub).display !== "none" &&
+          win.getComputedStyle(narrowSub).visibility !== "hidden" &&
+          narrowSubRect.width > 0 && narrowSubRect.height > 0 &&
+          narrowSubRect.left >= narrowBarRect.left - 1 &&
+          narrowSubRect.right <= narrowBarRect.right + 1 &&
+          narrowSubRect.top >= narrowBarRect.top - 1 &&
+          narrowSubRect.bottom <= narrowBarRect.bottom + 1 &&
+          narrowTitleRect.right <= narrowBarRect.right + 1 &&
+          noOverflow(),
+          JSON.stringify({ sub: [narrowSubRect.left, narrowSubRect.top, narrowSubRect.right, narrowSubRect.bottom], title: [narrowTitleRect.left, narrowTitleRect.top, narrowTitleRect.right, narrowTitleRect.bottom], viewport: win.innerWidth, bar: [narrowBarRect.left, narrowBarRect.width] }),
+        );
+        frame.style.width = "390px";
+        await sleep(320);
+        win.dispatchEvent(new win.Event("resize"));
+        await sleep(160);
         t("移动端页面无横向溢出", noOverflow(), `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);
         const mTabs = doc.querySelector(".category-tabs").getBoundingClientRect();
         const mTabsEl = doc.querySelector(".category-tabs");
