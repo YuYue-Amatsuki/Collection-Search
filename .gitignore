@@ -1,0 +1,41 @@
+# Large extracted game assets (not needed by the static website)
+/Animator/
+/AnimatorController/
+/AssetBundle/
+/AssetBundleManifest/
+/Canvas/
+/CanvasGroup/
+/CanvasRenderer/
+/GameObject/
+/Material/
+/MonoBehaviour/
+/MonoScript/
+/PlayableDirector/
+/RectTransform/
+/Shader/
+/Sprite/
+/Texture2D/
+/Transform/
+
+# Local preview / debugging artifacts
+.preview-server.pid
+.catalog-before.json
+log-server.py
+selftest-result.json
+selftest-check.js
+refprobe/
+refprobe2/
+__pycache__/
+*.pyc
+node_modules/
+/site/tools/.art-cache.json
+.pipdeps/
+.pip-tmp/
+.pip-cache/
+.assets-backup/
+.tmp-update-test/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tmp
