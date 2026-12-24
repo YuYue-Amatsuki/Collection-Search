@@ -321,6 +321,60 @@
         );
         t("Roboto 与 Material Icons 字体加载成功", doc.fonts.check("16px Roboto") && doc.fonts.check("24px Material Icons"));
         t("图标使用 Material Icons 字体", win.getComputedStyle(doc.querySelector(".app-bar .material-icons")).fontFamily.includes("Material Icons"));
+        await Promise.all([
+          doc.fonts.load('16px "SEGA_MARUGOTHICDB"', "デフォルト はじめから所持"),
+          doc.fonts.load('16px "MO-UDShinGoSCGb4-Reg"', "称号 收藏品"),
+        ]).catch(() => {});
+        await sleep(120);
+        const loadedFontFamilies = [...doc.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replace(/["']/g, ""));
+        t("本地日语 SEGA 圆体与中文 MO-UD ShinGo 字体加载成功",
+          loadedFontFamilies.includes("SEGA_MARUGOTHICDB") &&
+          loadedFontFamilies.includes("MO-UDShinGoSCGb4-Reg"),
+          JSON.stringify(loadedFontFamilies),
+        );
+        const jpLine = doc.querySelector(".title-info .collection-description");
+        const cnLine = doc.querySelector(".category-tab .tab-label");
+        const neutralLine = doc.querySelector(".title-info .collection-id");
+        const jpLineStyle = jpLine ? win.getComputedStyle(jpLine) : null;
+        const cnLineStyle = cnLine ? win.getComputedStyle(cnLine) : null;
+        const neutralStyle = neutralLine ? win.getComputedStyle(neutralLine) : null;
+        t("包含日语的行整行使用 SEGA_MARUGOTHICDB",
+          jpLine?.dataset.font === "jp" && jpLine.textContent.includes("はじめから") &&
+          jpLineStyle?.fontFamily.includes("SEGA_MARUGOTHICDB"),
+          JSON.stringify({ font: jpLine?.dataset.font, family: jpLineStyle?.fontFamily, text: jpLine?.textContent }),
+        );
+        const titleLine = doc.querySelector(".app-bar-title-main");
+        const subtitleLine = doc.querySelector(".app-bar-title-sub");
+        const titleLineStyle = titleLine ? win.getComputedStyle(titleLine) : null;
+        const subtitleLineStyle = subtitleLine ? win.getComputedStyle(subtitleLine) : null;
+        t("含中文且无假名的行（含标题栏）使用 MO-UDShinGoSCGb4-Reg",
+          cnLine?.dataset.font === "cn" && cnLineStyle?.fontFamily.includes("MO-UDShinGoSCGb4-Reg") &&
+          titleLine?.dataset.font === "cn" && titleLine?.textContent === "舞萌DX 收藏品查询" &&
+          titleLineStyle?.fontFamily.includes("MO-UDShinGoSCGb4-Reg") &&
+          subtitleLine?.dataset.font === "cn" && subtitleLine?.textContent.includes("雨月丶Amatsuki") &&
+          subtitleLineStyle?.fontFamily.includes("MO-UDShinGoSCGb4-Reg"),
+          JSON.stringify({ cnFont: cnLine?.dataset.font, cnFamily: cnLineStyle?.fontFamily, titleFont: titleLine?.dataset.font, titleFamily: titleLineStyle?.fontFamily, subtitleFont: subtitleLine?.dataset.font }),
+        );
+        const latinLine = [...doc.querySelectorAll("#collection-filter-menu .mdui-menu-item-label")].find((el) => el.textContent === "niconico＆VOCALOID™");
+        const latinLineStyle = latinLine ? win.getComputedStyle(latinLine) : null;
+        t("纯数字、纯拉丁字母与符号行使用 SEGA_MARUGOTHICDB",
+          neutralLine?.dataset.font === "jp" && neutralLine?.textContent === "#1" &&
+          neutralStyle?.fontFamily.includes("SEGA_MARUGOTHICDB") &&
+          latinLine?.dataset.font === "jp" && latinLineStyle?.fontFamily.includes("SEGA_MARUGOTHICDB"),
+          JSON.stringify({ neutralFont: neutralLine?.dataset.font, neutralFamily: neutralStyle?.fontFamily, latinText: latinLine?.textContent, latinFont: latinLine?.dataset.font, latinFamily: latinLineStyle?.fontFamily }),
+        );
+        const bottomBar = doc.querySelector(".category-tabs");
+        const bottomTab = doc.querySelector(".category-tab");
+        const bottomTabLabel = bottomTab?.querySelector(".tab-label");
+        const bottomTabIcon = bottomTab?.querySelector(".tab-icon");
+        t("底栏标签整行应用 MO-UDShinGoSCGb4-Reg 且图标保持 Material Icons",
+          bottomBar?.dataset.font === "cn" && bottomTab?.dataset.font === "cn" &&
+          bottomTabLabel?.dataset.font === "cn" &&
+          win.getComputedStyle(bottomTab).fontFamily.includes("MO-UDShinGoSCGb4-Reg") &&
+          win.getComputedStyle(bottomTabLabel).fontFamily.includes("MO-UDShinGoSCGb4-Reg") &&
+          win.getComputedStyle(bottomTabIcon).fontFamily.includes("Material Icons"),
+          JSON.stringify({ bar: bottomBar?.dataset.font, tab: bottomTab?.dataset.font, label: bottomTabLabel?.dataset.font, tabFont: bottomTab ? win.getComputedStyle(bottomTab).fontFamily : null, iconFont: bottomTabIcon ? win.getComputedStyle(bottomTabIcon).fontFamily : null }),
+        );
         t("桌面端页面无横向溢出", noOverflow(), `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);
         t("称号图鉴总计 3,644 件", collectionCount() === 3644 && doc.querySelector("#collection-count").textContent.includes("称号"));
         t("称号首屏至少渲染 24 件", cards().length >= 24, String(cards().length));
@@ -579,13 +633,36 @@
         await waitFor(() => doc.querySelector('[data-open="icon:1"]'), 4000, "icon 1 card");
         doc.querySelector('[data-open="icon:1"]').click();
         await waitDialogOpen();
+        await sleep(260);
         t("点击卡片打开 MDUI 风格详情弹窗", win.location.hash === "#/item/icon/1" && doc.querySelector("#detail-dialog")?.open === true, win.location.hash);
-        t("弹窗顶部栏保留关闭、标题、上一件与下一件",
-          doc.querySelector(".dialog-bar-title")?.textContent === "デフォルト" &&
-          doc.querySelector(".dialog-app-bar [data-detail-close]") !== null &&
-          doc.querySelector(".dialog-bar-actions [data-detail-prev]") !== null &&
-          doc.querySelector(".dialog-bar-actions [data-detail-next]") !== null &&
+        const detailTitleEl = doc.querySelector(".dialog-bar-title");
+        const detailCloseBtn = doc.querySelector(".dialog-app-bar [data-detail-close]");
+        const detailPrevBtn = doc.querySelector(".dialog-bar-actions [data-detail-prev]");
+        const detailNextBtn = doc.querySelector(".dialog-bar-actions [data-detail-next]");
+        const detailActionsEl = doc.querySelector(".dialog-bar-actions");
+        const detailAppBarEl = doc.querySelector(".dialog-app-bar");
+        const detailDialogEl = doc.querySelector("#detail-dialog");
+        const detailTitleRect = detailTitleEl?.getBoundingClientRect();
+        const detailCloseRect = detailCloseBtn?.getBoundingClientRect();
+        const detailPrevRect = detailPrevBtn?.getBoundingClientRect();
+        const detailNextRect = detailNextBtn?.getBoundingClientRect();
+        const detailAppBarRect = detailAppBarEl?.getBoundingClientRect();
+        const detailActionsRect = detailActionsEl?.getBoundingClientRect();
+        const detailDialogRect = detailDialogEl?.getBoundingClientRect();
+        t("详情关闭按钮位于右上角，前后切换按钮位于右下角",
+          detailTitleEl?.textContent === "デフォルト" &&
+          detailCloseBtn !== null && detailPrevBtn !== null && detailNextBtn !== null &&
+          Math.abs(detailCloseRect.right - (detailAppBarRect.right - 8)) <= 2 &&
+          detailCloseRect.left >= detailTitleRect.right - 1 &&
+          detailCloseRect.top >= detailAppBarRect.top && detailCloseRect.bottom <= detailAppBarRect.bottom + 1 &&
+          detailActionsEl.previousElementSibling?.classList.contains("dialog-content") &&
+          detailActionsRect.top >= detailAppBarRect.bottom &&
+          Math.abs(detailActionsRect.bottom - detailDialogRect.bottom) <= 1 &&
+          Math.abs(detailNextRect.right - (detailActionsRect.right - 20)) <= 2 &&
+          detailPrevRect.right <= detailNextRect.left + 1 &&
+          detailNextRect.left > detailDialogRect.left + detailDialogRect.width / 2 &&
           doc.querySelector("[data-detail-fav]") === null,
+          JSON.stringify({ close: [detailCloseRect?.left, detailCloseRect?.top, detailCloseRect?.right, detailCloseRect?.bottom], titleRight: detailTitleRect?.right, appBar: [detailAppBarRect?.left, detailAppBarRect?.right], actions: [detailActionsRect?.left, detailActionsRect?.top, detailActionsRect?.right, detailActionsRect?.bottom], next: [detailNextRect?.left, detailNextRect?.top, detailNextRect?.right, detailNextRect?.bottom], dialog: [detailDialogRect?.left, detailDialogRect?.top, detailDialogRect?.right, detailDialogRect?.bottom] }),
         );
         t("详情展示 140px 方形主图与信息行",
           doc.querySelector(".collection-hero .detail-hero-image.square") !== null &&
@@ -899,10 +976,16 @@
         const dialogEl = doc.querySelector("#detail-dialog");
         const dRect = dialogEl.getBoundingClientRect();
         const heroEl = dialogEl.querySelector(".collection-hero");
+        const mobileCloseRect = dialogEl.querySelector(".dialog-app-bar [data-detail-close]")?.getBoundingClientRect();
+        const mobileActionsRect = dialogEl.querySelector(".dialog-bar-actions")?.getBoundingClientRect();
+        const mobileNextRect = dialogEl.querySelector(".dialog-bar-actions [data-detail-next]")?.getBoundingClientRect();
         t("移动端详情弹窗为全屏 Dialog",
           Math.abs(dRect.width - win.innerWidth) <= 2 && Math.abs(dRect.height - win.innerHeight) <= 2 &&
-          win.getComputedStyle(dialogEl).borderRadius === "0px",
-          JSON.stringify({ rect: [dRect.width, dRect.height], viewport: [win.innerWidth, win.innerHeight], radius: win.getComputedStyle(dialogEl).borderRadius }),
+          win.getComputedStyle(dialogEl).borderRadius === "0px" &&
+          mobileCloseRect !== undefined && mobileCloseRect.left > win.innerWidth / 2 && mobileCloseRect.top >= 0 && mobileCloseRect.bottom <= 56 &&
+          mobileActionsRect !== undefined && Math.abs(mobileActionsRect.bottom - win.innerHeight) <= 1 &&
+          mobileNextRect !== undefined && mobileNextRect.left > win.innerWidth / 2 && mobileNextRect.bottom <= win.innerHeight - 2,
+          JSON.stringify({ rect: [dRect.width, dRect.height], viewport: [win.innerWidth, win.innerHeight], radius: win.getComputedStyle(dialogEl).borderRadius, close: mobileCloseRect ? [mobileCloseRect.left, mobileCloseRect.top, mobileCloseRect.right, mobileCloseRect.bottom] : null, next: mobileNextRect ? [mobileNextRect.left, mobileNextRect.top, mobileNextRect.right, mobileNextRect.bottom] : null }),
         );
         t("移动端详情主图与信息列纵向排列", win.getComputedStyle(heroEl).flexDirection === "column");
         t("移动端详情无横向溢出", noOverflow() && dialogEl.scrollWidth <= dialogEl.clientWidth + 1, `${doc.documentElement.scrollWidth}/${doc.documentElement.clientWidth}`);

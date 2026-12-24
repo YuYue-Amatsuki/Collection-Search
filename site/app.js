@@ -1,4 +1,4 @@
-/* global document, window, location, history, localStorage, navigator, URLSearchParams, setTimeout, clearTimeout, IntersectionObserver, requestAnimationFrame */
+/* global document, window, location, history, localStorage, navigator, URLSearchParams, setTimeout, clearTimeout, IntersectionObserver, requestAnimationFrame, MutationObserver, Node, Element, HTMLInputElement, HTMLTextAreaElement */
 
 const DATA_URL = 'data/catalog.json';
 const THEME_KEY = 'sdgb-theme';
@@ -46,6 +46,98 @@ const titleColorKey = (rare) => {
   const key = String(rare || '').toLowerCase();
   return ['bronze', 'silver', 'gold', 'rainbow'].includes(key) ? key : 'normal';
 };
+
+/* --------------------------------------------------------------------------
+   Per-line display fonts (Japanese / Chinese)
+   -------------------------------------------------------------------------- */
+
+const FONT_JP_RE = /[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff65-\uff9f]/;
+const FONT_CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const FONT_SKIP_SELECTOR = '.material-icons, script, style, noscript, code, pre';
+let fontScanFrame = null;
+
+function fontKindForText(text) {
+  const value = String(text || '').trim();
+  if (!value) return '';
+  if (FONT_JP_RE.test(value)) return 'jp';
+  // A line containing Chinese Hanzi (even mixed with Latin letters/digits,
+  // e.g. the site title "舞萌DX 收藏品查询") uses MO-UD; lines without Hanzi
+  // and without kana (pure digits, Latin letters, symbols) use SEGA.
+  if (FONT_CJK_RE.test(value)) return 'cn';
+  return 'jp';
+}
+
+function applyFontToElement(el) {
+  if (!(el instanceof Element)) return;
+  if (el.closest(FONT_SKIP_SELECTOR)) return;
+  let text = '';
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    text = el.value || el.placeholder || '';
+  } else {
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) text += node.nodeValue || '';
+    }
+  }
+  const kind = fontKindForText(text);
+  if (kind) {
+    if (el.dataset.font !== kind) el.dataset.font = kind;
+  } else if (el.dataset.font) {
+    delete el.dataset.font;
+  }
+}
+
+function applyLineFonts(root = document.body) {
+  if (!root || root.nodeType !== Node.ELEMENT_NODE) return;
+  applyFontToElement(root);
+  for (const el of root.querySelectorAll('*')) applyFontToElement(el);
+  // Apply the same line-language rule explicitly to the bottom navigation bar
+  // (labels select the font; Material Icons keep their own icon font).
+  for (const tab of root.querySelectorAll(".category-tab")) {
+    const label = tab.querySelector(".tab-label")?.textContent || "";
+    const kind = fontKindForText(label);
+    if (kind) {
+      if (tab.dataset.font !== kind) tab.dataset.font = kind;
+    } else if (tab.dataset.font) {
+      delete tab.dataset.font;
+    }
+  }
+  for (const bar of root.querySelectorAll(".category-tabs")) {
+    const labels = Array.from(bar.querySelectorAll(".tab-label")).map((el) => el.textContent || "").join(" ");
+    const kind = fontKindForText(labels);
+    if (kind) {
+      if (bar.dataset.font !== kind) bar.dataset.font = kind;
+    } else if (bar.dataset.font) {
+      delete bar.dataset.font;
+    }
+  }
+}
+
+function scheduleFontScan() {
+  if (fontScanFrame !== null) return;
+  fontScanFrame = requestAnimationFrame(() => {
+    fontScanFrame = null;
+    applyLineFonts(document.body);
+  });
+}
+
+function observeFonts() {
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(scheduleFontScan).observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  }
+  document.addEventListener(
+    'input',
+    (event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) applyFontToElement(target);
+    },
+    { passive: true },
+  );
+  scheduleFontScan();
+}
 
 function displayName(item) {
   return String(item?.name ?? '');
@@ -1067,12 +1159,8 @@ function fillDetail(cat, item) {
   dom.detailDialog.innerHTML = `
     <div class="dialog-shell">
       <div class="dialog-app-bar">
-        <button class="icon-button" type="button" data-detail-close aria-label="关闭" title="关闭">${icon('close')}</button>
         <h2 class="dialog-bar-title" id="detail-bar-title">${esc(item._name)}</h2>
-        <div class="dialog-bar-actions">
-          <button class="icon-button" type="button" data-detail-prev aria-label="上一件" title="上一件"${index <= 0 ? ' disabled' : ''}>${icon('chevron_left')}</button>
-          <button class="icon-button" type="button" data-detail-next aria-label="下一件" title="下一件"${index >= list.length - 1 ? ' disabled' : ''}>${icon('chevron_right')}</button>
-        </div>
+        <button class="icon-button" type="button" data-detail-close aria-label="关闭" title="关闭">${icon('close')}</button>
       </div>
       <div class="dialog-content">
         <div class="collection-detail">
@@ -1086,6 +1174,10 @@ function fillDetail(cat, item) {
             ${requirements}
           </section>
         </div>
+      </div>
+      <div class="dialog-bar-actions">
+        <button class="icon-button" type="button" data-detail-prev aria-label="上一件" title="上一件"${index <= 0 ? ' disabled' : ''}>${icon('chevron_left')}</button>
+        <button class="icon-button" type="button" data-detail-next aria-label="下一件" title="下一件"${index >= list.length - 1 ? ' disabled' : ''}>${icon('chevron_right')}</button>
       </div>
     </div>`;
   const content = $('.dialog-content', dom.detailDialog);
@@ -1262,7 +1354,19 @@ function bindStaticEvents() {
   window.addEventListener('hashchange', () => handleLocationChange());
   window.addEventListener('scroll', handleWindowScroll, { passive: true });
   window.addEventListener('resize', refreshTitleMarquees);
-  if (document.fonts?.ready) document.fonts.ready.then(() => refreshTitleMarquees());
+  observeFonts();
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+      scheduleFontScan();
+      refreshTitleMarquees();
+    });
+  }
+  if (document.fonts?.addEventListener) {
+    document.fonts.addEventListener('loadingdone', () => {
+      scheduleFontScan();
+      refreshTitleMarquees();
+    });
+  }
   dom.themeToggle?.addEventListener('click', toggleTheme);
 
   dom.detailDialog?.addEventListener('cancel', (event) => {

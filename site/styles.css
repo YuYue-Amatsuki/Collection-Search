@@ -32,6 +32,48 @@
   font-display: block;
   src: url('vendor/fonts/MaterialIcons-Regular.woff2') format('woff2');
 }
+@font-face {
+  font-family: 'SEGA_MARUGOTHICDB';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'SEGA_MARUGOTHICDB';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'SEGA_MARUGOTHICDB';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'MO-UDShinGoSCGb4-Reg';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+}
+@font-face {
+  font-family: 'MO-UDShinGoSCGb4-Reg';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+}
+@font-face {
+  font-family: 'MO-UDShinGoSCGb4-Reg';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+}
 
 :root {
   color-scheme: light;
@@ -76,6 +118,8 @@
   --elev-3: 0 10px 28px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.14);
 
   --font-ui: 'Roboto', 'Noto Sans SC', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-jp: 'SEGA_MARUGOTHICDB', 'Roboto', 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-cn: 'MO-UDShinGoSCGb4-Reg', 'Roboto', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
   --font-mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
 
   --app-bar-height: 56px;
@@ -157,6 +201,17 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   overscroll-behavior-y: none;
+}
+
+/* Per displayed line/block language fonts, assigned by app.js:
+   Lines with Chinese Hanzi and no kana (including mixed like "舞萌DX ...")
+   -> MO-UDShinGoSCGb4-Reg; lines with Japanese kana, or with no Hanzi
+   (pure digits, Latin letters, symbols) -> SEGA_MARUGOTHICDB. */
+[data-font='jp'] {
+  font-family: var(--font-jp) !important;
+}
+[data-font='cn'] {
+  font-family: var(--font-cn) !important;
 }
 
 a {
@@ -1261,8 +1316,9 @@ input[type='search']::-webkit-search-decoration {
   height: 56px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
-  padding: 0 8px 0 4px;
+  padding: 0 8px 0 20px;
   background: var(--md-surface-container-high);
   color: var(--md-on-surface);
 }
@@ -1273,7 +1329,7 @@ input[type='search']::-webkit-search-decoration {
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 0 8px;
+  padding: 0 8px 0 0;
   overflow: hidden;
   color: var(--md-on-surface);
   font-size: 20px;
@@ -1285,13 +1341,18 @@ input[type='search']::-webkit-search-decoration {
 .dialog-bar-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   flex: 0 0 auto;
+  padding: 10px 20px 14px;
+  background: var(--md-surface-container-high);
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 35%, transparent);
 }
 .dialog-content {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 24px 24px;
+  padding: 4px 24px 12px;
   background: var(--md-surface-container-high);
 }
 
@@ -1472,9 +1533,15 @@ input[type='search']::-webkit-search-decoration {
   .dialog-bar-title {
     font-size: 19px;
   }
+  .dialog-app-bar {
+    padding: 0 6px 0 16px;
+  }
   .dialog-content {
     flex: 1;
-    padding: 6px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 16px 12px;
+  }
+  .dialog-bar-actions {
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
   .collection-detail {
     padding: 4px 2px 16px;

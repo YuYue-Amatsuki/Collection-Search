@@ -1,6 +1,6 @@
 # 舞萌DX 2027 · 收藏品
 
-一份参考 [SaltNet 收藏品页面](https://salt.realtvop.top/#/collections) 风格重做的全量收藏品图鉴。页面使用 MDUI 2 / Material 3 的视觉体系：56px 顶栏、固定分类标签、筛选搜索栏、MDUI 卡片网格与全屏移动端详情弹窗。站点只有一个藏品主页，已完全去除侧边栏与底部导航，内容全宽显示。所有 **7,056 条**收藏品数据完整收录，**收藏品说明信息直接展示原表原文，不再翻译**；收藏夹、关于页面、详情原始数据区均不提供。
+一份参考 [SaltNet 收藏品页面](https://salt.realtvop.top/#/collections) 风格重做的全量收藏品图鉴。页面使用 MDUI 2 / Material 3 的视觉体系：56px 顶栏、Material 3 底部分类导航栏、筛选搜索栏、MDUI 卡片网格与全屏移动端详情弹窗。站点只有一个藏品主页，已完全去除旧版侧边导航与独立应用底栏，仅保留内容级收藏品分类底栏，内容全宽显示。所有 **7,056 条**收藏品数据完整收录，**收藏品说明信息直接展示原表原文，不再翻译**；收藏夹、关于页面、详情原始数据区均不提供。
 
 ![收藏品页面 · 浅色](preview/collections-light.webp)
 
@@ -35,21 +35,22 @@
 
 ## 风格与参考站对应关系
 
-参考站 (SaltNet) 使用 MDUI 2 与主题色 `#8E92E1`；本项目按其收藏品页面的布局与组件重新实现：
+参考站 (SaltNet) 使用 MDUI 2 与主题色 `#8E92E1`；本项目按其收藏品页面的布局与组件重新实现，并将主题色替换为 `#ff699d` 粉色系：
 
 | 参考站 (SaltNet collections) | 本项目 |
 | --- | --- |
-| 56px 顶栏，Logo + 标题 + 圆形图标按钮 | 全宽固定 56px `.app-bar`：品牌 Logo（`assets/derakkuma.png`，36px 圆形图标，favicon 同步使用）+ `舞萌DX 收藏品查询` / `By 雨月丶Amatsuki` + 主题按钮；顶栏与页面同宽，左右内边距和内容区对齐，移动端 Logo 32px |
-| 桌面左侧 80px Navigation Rail / 竖屏底部 Navigation Bar | 单页站点，已完全去除侧边栏与底部导航；只保留 56px 顶栏和主页固定分类/筛选栏，内容全宽铺开 |
-| 固定在 56–104px 的分类栏 | 分类栏铺满页面宽度；六类标签各带 Material 图标（称号 `title`、头像 `face`、姓名框 `badge`、背景 `image`、旅行伙伴 `groups`、搭档 `auto_awesome`），图标来自生成的目录 metadata；桌面端六类标签均分整行，移动端保留图标与文字并支持横向滑动；支持方向键切换 |
-| 固定在 104–168px 的筛选栏：`mdui-select` + 描边搜索框 | Material Design 自定义下拉菜单（选中项勾选、分隔线、圆角浮层、键盘导航）+ 带浮动标签和清除按钮的搜索框 |
+| 56px 顶栏，Logo + 标题 + 圆形图标按钮 | 全宽固定 56px `.app-bar`：品牌 Logo（`assets/derakkuma.png`，36px 圆形图标，favicon 同步使用）+ `舞萌DX 收藏品查询` / `By 雨月丶Amatsuki` + 主题按钮；顶栏与页面同宽，左右内边距和内容区对齐，移动端 Logo 32px；≤600px 时副标题可自动换行，窄屏手机（含 340px、320px）不再隐藏副标题；页面向下滚动时顶栏收起、筛选栏随之上移让出空间，向上滚动立即展开，回到顶部或切换分类/路由时自动展开 |
+| 桌面左侧 80px Navigation Rail / 竖屏底部 Navigation Bar | 单页站点不设侧边栏与旧版独立应用底栏；只保留 56px 顶栏、筛选栏、卡片内容网格与 Material 3 收藏品分类底栏，内容全宽铺开 |
+| 固定在 56–104px 的分类栏 | 改为固定在页面底部的 Material 3 Navigation Bar（桌面 76px、≤600px 64px + `safe-area-inset-bottom`）：surface-container 背景，六类入口均分整行，图标在上文字在下；当前项图标带 48×28px、14px 圆角的 secondary-container 胶囊激活指示器；每项带 Material 图标（称号 `title`、头像 `face`、姓名框 `badge`、背景 `image`、旅行伙伴 `groups`、搭档 `auto_awesome`），图标来自生成的目录 metadata；六类入口在桌面与窄屏手机均完整显示、不横向滚动；支持点击与方向键切换 |
+| 固定在 104–168px 的筛选栏：`mdui-select` + 描边搜索框 | 筛选栏改固定在顶栏下方的 56–120px：Material Design 自定义下拉菜单（选中项勾选、分隔线、圆角浮层、键盘导航）+ 带浮动标签和清除按钮的搜索框 |
 | `auto-fill, minmax(300px, 1fr)` 卡片网格，16px 间距 | 桌面 1440px 为 4 列；平板 2 列；≤480px 单列 |
 | `mdui-card` outlined / filled 两种形态 | 统一使用 outlined 卡片，无收藏按钮 |
 | 称号 `CollectionTitle`：`title-color-wrapper` 胶囊徽章、`title-color-indicator` 圆角底色、`h3.title-name`；头像/伙伴/角色 `icon-layout`；姓名框/背景 `plate-frame-layout` | 与参考站一致的 Normal / Bronze / Silver / Gold / Rainbow 徽章配色与 120px 最小宽度；称号过长时在徽章内自动横向滚动往返，不再用省略号截断 |
 | 窄屏 `mdui-dialog[fullscreen]`，顶栏 + 140px 主图 + 信息行 + 获取条件 | 桌面 808px 圆角 MDUI Dialog；≤640px 全屏，主图与信息列纵向排列 |
-| Material Icons + Roboto；浅色 `#fefbff` / 深色 `#1b1b1f` | 字体与图标已本地化在 `vendor/fonts/`，无外部 CDN 请求 |
+| Toast / Snackbar | 底部 `#snackbar` 使用 `popover="manual"` 进入浏览器 top layer（同时保留 `z-index: 1000` 降级），复制编号等提示在详情弹窗与遮罩之上始终可见；支持 `safe-area-inset-bottom` |
+| Material Icons + Roboto + 本地 SEGA 圆体/MO-UD ShinGo；浅色 `#fff8fa` / 深色 `#1d1216` | 字体与图标已本地化在 `vendor/fonts/`，无外部 CDN 请求；显示行自动按日语/中文选择字体 |
 
-主题色板以参考站的 `#8E92E1` 为依据，重新配置了 Material 3 的 primary / secondary / tertiary / surface-container / outline 等角色。默认跟随系统深浅色，右上角可手动切换并记住选择。
+主题色板以 `#ff699d` 为依据，重新配置了 Material 3 的 primary / secondary / tertiary / surface-container / outline 等角色：浅色背景 `#fff8fa`、深色背景 `#1d1216`，主色 `#ff699d`、浅色次级容器 `#ff9dbb`，深色模式使用对应的浅粉/玫红角色；`meta[name="theme-color"]` 随深浅主题同步为 `#fff8fa` / `#1d1216`。默认跟随系统深浅色，右上角可手动切换并记住选择。
 
 ### 更多截图
 
@@ -100,8 +101,10 @@
 ## 功能
 
 - **藏品页（默认路由 `#/collections`）**：
-  - 顶部固定 56px App Bar，不设侧边栏或底部导航；搜索使用主页筛选栏中的搜索框（也支持 `/` 快捷键）；
-  - 固定分类栏（六类收藏品）：与页面同宽，桌面端六类标签均分整行；每个标签显示 Material 图标与文字，图标由目录 metadata 提供；移动端保留图标与文字，可横向滑动；支持点击与方向键切换；
+  - 顶部固定 56px App Bar，不设侧边栏；收藏品类别使用页面底部的 Material 3 分类导航栏；搜索使用主页筛选栏中的搜索框（也支持 `/` 快捷键）；
+  - Material 3 底部分类栏（六类收藏品）：固定在页面底部，与页面同宽，桌面 76px、移动端 64px（另加 `safe-area-inset-bottom`）；每个入口为图标在上、文字在下，当前项图标带 48×28px、14px 圆角胶囊激活指示器，图标由目录 metadata 提供；桌面端与移动端六类入口均分整行、完整显示且不横向滚动；支持点击与方向键切换；内容区底部已预留底栏与安全区空间；
+  - 显示字体规则：含日语假名（平假名/片假名/半角片假名）→ 使用本地 `vendor/fonts/SEGA_MARUGOTHICDB.ttf`；不含假名但含中文汉字（即使混有拉丁字母、数字或符号，例如标题栏「舞萌DX 收藏品查询」与副标题「By 雨月丶Amatsuki」）→ 使用本地 `vendor/fonts/MO-UDShinGoSCGb4-Reg.otf`；既不含假名也不含汉字的纯数字、拉丁字母或符号行（如 `#1`、`ID: 3`、`Ver 1.00`、`niconico＆VOCALOID™`）→ 使用 SEGA 圆体；空白行不标记字体。前端按显示文本块自动分类为 `data-font="jp"`（SEGA 圆体）/ `data-font="cn"`（MO-UD ShinGo），并通过 `MutationObserver` 在动态渲染、筛选、弹窗和加载更多后自动更新；底栏中文标签整行 → MO-UD ShinGo，Material 图标保持自己的图标字体；不改变游戏数据原文；
+  - 字体兼容说明：站点内的 `SEGA_MARUGOTHICDB.ttf` 已用 fontTools 重新保存以修复原文件 `post` 表多余字节，使 Chromium/Edge 的 OTS 字体校验能够正常加载；字体名称、字形与字重保持不变；
   - 固定在顶部的筛选栏：Material Design 自定义下拉菜单包含 `所有` 和当前类别的官方分类，分类严格按游戏 `CollectionGenre` 表的 **id 升序**排列（不再按数量排序）；点击按钮展开带圆角、阴影和选中勾选标记的菜单；搜索框支持名称、分类、编号、版本及原文说明的即时检索；
   - 参考站样式的卡片网格：标题型 `title-content`、方图横排 `icon-layout`、全宽图片 `plate-frame-layout`；
   - 称号使用参考站 `CollectionTitle` 彩色胶囊徽章：`title-color-wrapper` > `title-color-indicator` + `h3.title-name`，底色与阴影按 Normal / Bronze / Silver / Gold / Rainbow 区分；超长名称在徽章内自动横向往返滚动，悬停或触摸时暂停并支持手动横向滚动，`prefers-reduced-motion` 下仅保留手动滚动；
@@ -109,8 +112,8 @@
   - 卡片统一为 outlined 样式，无收藏按钮；标题型与图片型卡片均通过整张卡片打开详情。
 - **收藏品详情弹窗**：
   - 桌面为 808px 圆角 MDUI Dialog，移动端为全屏 Dialog；
-  - 顶栏包含关闭、标题、上一件、下一件；
-  - 主图区域 + 编号（卡片与详情显示为 `#1`、`#101` 等不补零的数字 ID；点击复制纯数字 ID，例如 `1`，不带 `#`）、类型与类型 ID、原文分类、版本、状态信息行；类型行显示 `类型 ID N` 徽章，映射为称号 `2`、头像 `3`、姓名框 `1`、背景 `11`、旅行伙伴 `9`、搭档 `10`；
+  - 顶栏仅保留左侧标题与右上角关闭按钮；上一件/下一件按钮位于右下角底栏，内容滚动时保持固定可见；
+  - 主图区域 + 编号（卡片与详情显示为 `#1`、`#101` 等不补零的数字 ID；点击复制纯数字 ID，例如 `1`，不带 `#`）、类型与类型 ID、原文分类、版本、状态信息行；类型行显示 `ID: N` 徽章，映射为称号 `2`、头像 `3`、姓名框 `1`、背景 `11`、旅行伙伴 `9`、搭档 `10`；
   - 「获取说明」显示 `condRaw` 原文；不显示原始数据折叠区、JSON、源文件名或内部字段名；
   - 详情支持深链 `#/item/{category}/{id}`，关闭后回到原来的筛选/搜索/滚动位置。
 - **已移除的页面**：不提供收藏夹与关于页面；旧地址 `#/favorites`、`#/about` 以及旧版 `filter=fav` 参数都会自动清理并回到藏品页。
@@ -139,7 +142,7 @@ site/
 │   ├── chara/                 旅行伙伴
 │   ├── partners/              搭档图标
 │   └── partners-full/         搭档全身立绘
-├── vendor/fonts/              Roboto（400/500/700）与 Material Icons woff2
+├── vendor/fonts/              Roboto、Material Icons、SEGA_MARUGOTHICDB.ttf、MO-UDShinGoSCGb4-Reg.otf
 ├── preview/                   本说明使用的 6 张截图
 └── tools/
     ├── build_catalog.py       从游戏 XML 与 AB(AssetBundle) 重建目录和图片（支持 A001/A005 更新包）
@@ -177,8 +180,8 @@ site/
 2. **真实浏览器自测（Microsoft Edge 159，`site/tools/selftest.html`）**：
    - 启动服务器后打开 `http://127.0.0.1:4173/tools/selftest.html`；
    - 在 1440×900 桌面视口与 390×844 移动视口中通过真实 DOM 交互验证：布局尺寸、字体、四列/单列网格、六个标签切换、Material Design 筛选菜单的展开/选中/勾选/键盘导航/Esc/点击外部关闭与视口适配、原文搜索、旧翻译不可检索、自动/点击加载更多、MDUI 卡片结构、详情弹窗、原文说明一致性、主题切换与横向溢出；
-   - 同时验证：收藏品详情显示类型 ID（示例头像为 `类型 ID 3`），六类 metadata 的 `typeId` 映射为称号 2 / 头像 3 / 姓名框 1 / 背景 11 / 旅行伙伴 9 / 搭档 10；收藏品显示与复制使用不补零的数字 ID（`#1` / 复制 `1`）且不带井号；所有分类的 `genres[].id` 均存在且严格升序，筛选菜单顺序与目录 metadata 一致；分类栏与网页等宽、桌面端六类标签均分整行、六个标签均显示对应 Material 图标，移动端分类栏与视口同宽、图标可见且可横向滚动；重新生成目录后保留 XML 原始名称与说明空白、分类图标 metadata 正确且 7,056 条 `cond === condRaw`；顶栏品牌区加载 `assets/derakkuma.png` Logo 并显示站点标题、桌面与移动端顶栏均与页面内容等宽且贴齐左右边缘；浏览器标签图标为 `assets/derakkuma.png`；称号卡片与详情使用参考站 `CollectionTitle` 的标准类名、120px 徽章尺寸、圆角 30px、16px/500 字体与配色，最长称号在卡片和详情中可实际横向滚动且没有省略截断；已移除 `RARE_LABELS`、`RARE_KEYS` 与旧称号横幅；页面在桌面和移动端都没有侧边栏或底部导航；称号 258147 的卡片和详情标题均按原样显示全角空格且没有额外占位说明；无收藏按钮与收藏/关于入口；访问 `#/favorites` 和 `#/about` 会回到藏品页；旧 `filter=fav` 参数被清理；桌面与移动端详情均不显示原始数据区或 JSON；
-   - 结果：**110 项通过，0 项失败**，无未捕获脚本错误。
+   - 同时验证：详情弹窗关闭按钮位于右上角、上一件/下一件按钮固定在右下角底栏（桌面与移动端均验证）；本地日语 `SEGA_MARUGOTHICDB` 与中文 `MO-UDShinGoSCGb4-Reg` 字体加载成功；含假名的标题说明行自动标记 `data-font="jp"` 并使用 SEGA 圆体；含中文且无假名的行（称号、底栏中文标签、含 `DX` 的标题栏「舞萌DX 收藏品查询」及副标题「By 雨月丶Amatsuki」）标记 `data-font="cn"` 并使用 MO-UD ShinGo；纯数字与符号行（`#1`）和纯拉丁符号分类名（`niconico＆VOCALOID™`）标记 `data-font="jp"` 并使用 SEGA 圆体；底栏整体、按钮与标签均为 `data-font="cn"` 并使用 MO-UD ShinGo，底栏 Material 图标保持 Material Icons；网页主题色为 `#ff699d` 粉色系（`--theme-seed`、`--md-primary`、`--md-secondary-container` 与 `theme-color` 同步验证）；分类栏改为固定在视口底部的 Material 3 底栏（桌面 76px、移动端 64px），筛选栏移至顶栏下方 56px；当前项图标带 48×28px、14px 圆角胶囊激活指示器，移动端六类入口均分整行、完整显示且内容区已预留底栏空间，不再横向滚动；页面下滑时顶栏收起且筛选栏上移而底栏保持固定，上滑时顶栏展开并恢复原位，回到顶部保持展开且不引入横向溢出；收藏品详情显示类型 ID（示例头像为 `ID: 3`），六类 metadata 的 `typeId` 映射为称号 2 / 头像 3 / 姓名框 1 / 背景 11 / 旅行伙伴 9 / 搭档 10；收藏品显示与复制使用不补零的数字 ID（`#1` / 复制 `1`）且不带井号；所有分类的 `genres[].id` 均存在且严格升序，筛选菜单顺序与目录 metadata 一致；移动端 340px 窄屏仍完整显示顶栏副标题且无横向溢出；详情弹窗打开时底部 toast（`popover="manual"` 且 `:popover-open`）保持可见并处于 top layer；六个分类入口均显示对应 Material 图标；重新生成目录后保留 XML 原始名称与说明空白、分类图标 metadata 正确且 7,056 条 `cond === condRaw`；顶栏品牌区加载 `assets/derakkuma.png` Logo 并显示站点标题、桌面与移动端顶栏均与页面内容等宽且贴齐左右边缘；浏览器标签图标为 `assets/derakkuma.png`；称号卡片与详情使用参考站 `CollectionTitle` 的标准类名、120px 徽章尺寸、圆角 30px、16px/500 字体与配色，最长称号在卡片和详情中可实际横向滚动且没有省略截断；已移除 `RARE_LABELS`、`RARE_KEYS` 与旧称号横幅；页面在桌面和移动端都没有侧边栏或旧版独立应用底栏；称号 258147 的卡片和详情标题均按原样显示全角空格且没有额外占位说明；无收藏按钮与收藏/关于入口；访问 `#/favorites` 和 `#/about` 会回到藏品页；旧 `filter=fav` 参数被清理；桌面与移动端详情均不显示原始数据区或 JSON；
+   - 结果：**122 项通过，0 项失败**，无未捕获脚本错误。
    - 注：若浏览器装有 Dark Reader 等强制深色扩展，扩展可能改写页面配色；验证时使用无扩展的 InPrivate 窗口，截图亦在无扩展环境中生成。
 
 ## 重新生成数据
@@ -220,7 +223,7 @@ python site/tools/build_catalog.py --skip-images    # 只重建 data/catalog.jso
 生成脚本已与当前单页站点同步：
 
 - 名称 `name`、获取说明 `normText`（写入 `cond` / `condRaw`）与原始分类 `genreRaw` 均保留 XML 原值，**不翻译、不裁剪首尾空白**；例如 title 308589 的说明前导全角空格、title 358543 名称中的前导全角空格、plate 409504/409505 的尾部全角空格都会原样保留。
-- 六类分类图标与收藏品类型 ID 由 `CATEGORY_META` 输出到 `meta.categories[].icon` / `meta.categories[].typeId`（称号 2、头像 3、姓名框 1、背景 11、旅行伙伴 9、搭档 10），前端分类栏与详情图标/类型徽章直接使用该 metadata。
+- 六类分类图标与收藏品类型 ID 由 `CATEGORY_META` 输出到 `meta.categories[].icon` / `meta.categories[].typeId`（称号 2、头像 3、姓名框 1、背景 11、旅行伙伴 9、搭档 10），前端底栏与详情图标/类型徽章直接使用该 metadata。
 - 目录 metadata 只保留当前站点需要的字段（`title`、`sourceVersion`、`generatedAt`、`total`、`categoryOrder`、`categories`、`versions`、`notes`），不再输出旧首页的 `showcase` 等无用字段。
 - 已用新的 AB 构建流程全量生成并验证：7,056 条记录、六类数量不变，全部 `cond === condRaw`；3,436 张输出图全部成功来自 AB 解码（缓存 3,436 条），仅 5 条原本被裁剪的原始空白恢复为 XML 原值。
 
