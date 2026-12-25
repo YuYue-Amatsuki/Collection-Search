@@ -115,6 +115,8 @@
   - 顶栏仅保留左侧标题与右上角关闭按钮；上一件/下一件按钮位于右下角底栏，内容滚动时保持固定可见；
   - 主图区域 + 编号（卡片与详情显示为 `#1`、`#101` 等不补零的数字 ID；点击复制纯数字 ID，例如 `1`，不带 `#`）、类型与类型 ID、原文分类、版本、状态信息行；类型行显示 `ID: N` 徽章，映射为称号 `2`、头像 `3`、姓名框 `1`、背景 `11`、旅行伙伴 `9`、搭档 `10`；
   - 「获取说明」显示 `condRaw` 原文；不显示原始数据折叠区、JSON、源文件名或内部字段名；
+  - **搭档语音试听**：搭档详情新增「搭档语音」区块，不展示语音列表，只提供「随机播放搭档语音」与停止按钮，与游戏逻辑一致地从该搭档语音库（`Voice_Partner_{id}` ACB`）中随机播放一条（不与上一条重复）；关闭弹窗或切换条目时自动停止。进入搭档小屋（`partnerRoomEntryVoice`）与亲密度提升（`intimateUpVoice01~03`）随机多段的语音各段都参与随机；
+  - **版权联动搭档立绘**：`ずんだもん`、`超てんちゃん` 在游戏内没有专属结算立绘（`UI_PartnerResult` 为でらっくま占位图），详情改用其导航角色（`naviChara`）的整身贴图，并以较高纵向比例显示；
   - 详情支持深链 `#/item/{category}/{id}`，关闭后回到原来的筛选/搜索/滚动位置。
 - **已移除的页面**：不提供收藏夹与关于页面；旧地址 `#/favorites`、`#/about` 以及旧版 `filter=fav` 参数都会自动清理并回到藏品页。
 - **快捷键**：`/` 聚焦搜索；分类标签支持 `←` `→` `Home` `End`；筛选菜单支持 `↑` `↓` `Home` `End` `Enter` `Space` `Esc`、Tab 与点击外部关闭；Dialog 支持 `Esc` 与点击遮罩关闭。
@@ -141,11 +143,16 @@ site/
 │   ├── frames/                背景
 │   ├── chara/                 旅行伙伴
 │   ├── partners/              搭档图标
-│   └── partners-full/         搭档全身立绘
+│   ├── partners-full/         搭档全身立绘（版权搭档为导航角色整身贴图）
+│   └── partner-voice/         搭档语音 MP3（27 位搭档，2,403 段，约 26 MB）
 ├── vendor/fonts/              Roboto、Material Icons、SEGA_MARUGOTHICDB.ttf、MO-UDShinGoSCGb4-Reg.otf
 ├── preview/                   本说明使用的 6 张截图
 └── tools/
-    ├── build_catalog.py       从游戏 XML 与 AB(AssetBundle) 重建目录和图片（支持 A001/A005 更新包）
+    ├── build_catalog.py       从游戏 XML 与 AB(AssetBundle) 重建目录和图片（支持 A001/A005 更新包），并索引已解码的搭档语音
+    ├── build_voices.py        从 SoundData 的 Voice_Partner ACB/AWB 解码搭档语音为 MP3
+    ├── cri_utf.py             CRIWARE @UTF（ACB）表解析：语音名 → AWB 波形
+    ├── build_hca.bat          用 MSVC 编译 tools/hca/hca2wav.exe（vgmstream clHCA 解码器）
+    ├── hca/                   clHCA 解码器源码（来自 vgmstream）与 hca2wav 驱动
     ├── requirements-build.txt 构建依赖（Pillow、UnityPy）
     ├── prepare_pages.py       生成可直接上传的 GitHub Pages 目录（工作区 docs/）
     └── selftest.html          真实浏览器内的功能/响应式自测
@@ -162,6 +169,9 @@ site/
   - `chara/ui_chara_{id:06d}.ab` 的 `UI_Chara_{id:06d}` → `assets/chara/{id}.webp`（旅行伙伴）
   - `partner/ui_partner_{id:06d}.ab` 的 `UI_Partner_{id:06d}` → `assets/partners/{id}.webp`（搭档图标）
   - `partner/ui_partnerresult_{id:06d}.ab` 的 `UI_PartnerResult_{id:06d}` → `assets/partners-full/{id}.webp`（搭档全身立绘）
+  - 版权联动搭档（`isCopyright=true`，27 ずんだもん / 33 超てんちゃん）的 `UI_PartnerResult` 是占位图，改读 `navichara/sprite/parts/ui_navichara_{naviChara}/` 中的整身贴图 → `assets/partners-full/{id}.webp`
+- **搭档语音来源**：`StreamingAssets/A000/SoundData/Voice_Partner_{id:06d}.acb + .awb`（CRIWARE ACB + AFS2 波形库，HCA 以 cipher 56 加密，密钥 `7F4551499DF55E68`）。`build_voices.py` 用 `tools/hca/hca2wav.exe`（vgmstream 的 clHCA 解码器，见 `build_hca.bat`）把每条 HCA 解为 WAV，再由 ffmpeg 转为 48 kHz 单声道 48 kbps MP3 写入 `assets/partner-voice/{id}/`；语音名取自 ACB 的 `CueNameTable`，经 `Cue → Sequence → Track → TrackEvent → Synth → Waveform → StreamAwbId` 追溯到 AWB 中的波形。`build_catalog.py` 只索引磁盘上已存在的 MP3（`voices[].files`），没有解码也不会影响目录构建（`--no-voices` 可跳过）。
+- **语音过滤**：解码后自动丢弃峰值低于 -60 dBFS 的静音片段（各搭档普遍静音的 `VO_000082/083/103/104/109/112/190–199/206/209/210/243` 等）；搭档 17/22/26/27/29/33/34 只带有复用其他角色录音的占位语音，构建时按 `build_voices.py` 中的 `PLACEHOLDER_RANGES`（80–88、103、104、109、113、151–153、155、157–159、187、188、190–206、209、210、222、243–245、253、254）整段排除，搭档 33 另排除 `VO_000265`（`PLACEHOLDER_EXTRA`），搭档 22/26/27/33/34 另排除 `VO_000133`（含 -1/-2）与 `VO_000246–248`，规则可随版本更新调整。
 - 更新包覆盖示例：若 `StreamingAssets/A005/AssetBundleImages/icon/ui_icon_000001.ab` 存在，会覆盖 `A000` 中的同编号包；`A005/icon/icon999901/Icon.xml` 这类新条目会追加到目录并按其编号寻找相同编号的 `.ab`。`site/tools/.art-cache.json` 记录每个输出图对应的 AB 路径、大小、mtime 与解码管线版本，更新包替换 AB 后只重新转换受影响的图片；本地缓存已加入 `.gitignore`。
 - 网站目录自包含，离线亦可浏览；发布到 GitHub Pages 时使用的 `docs/` 不包含构建脚本与缓存文件。
 - **称号**：游戏中只有文字，没有位图。卡片与详情主图使用参考站的 `CollectionTitle` 胶囊徽章（`title-color-wrapper`、`title-color-indicator`、`h3.title-name`，最小宽度 120px、圆角 30px、16px/500 字重）；超长称号不使用省略号，而是在徽章内自动往返滚动，悬停/触摸暂停并允许手动滚动，`prefers-reduced-motion` 下仅保留手动滚动。
@@ -186,6 +196,8 @@ site/
 
 ## 重新生成数据
 
+最省事的方式是双击工作区根目录的 `update_data.bat`：它会依次检查依赖、编译 HCA 解码器（如缺失）、重建目录与图片、解码搭档语音、再把语音索引写回目录，最后打开站点预览。可附加参数：`update_data.bat <StreamingAssets 路径>`、`--force`（忽略缓存全部重新解码）、`--no-open`（不打开浏览器）。
+
 先安装构建依赖（UnityPy 用于直接解码游戏 `.ab`，Pillow 用于写入 WebP）：
 
 ```bash
@@ -198,6 +210,8 @@ python -m pip install -r site/tools/requirements-build.txt
 python site/tools/build_catalog.py                  # 读取 A000 与所有自动发现的 A### 更新包；图片增量转换
 python site/tools/build_catalog.py --force-images   # 清空已生成的 WebP 并从 AB 全部重新解码
 python site/tools/build_catalog.py --skip-images    # 只重建 data/catalog.json（不需要 UnityPy）
+site\tools\build_hca.bat                            # 首次：编译 HCA 解码器（需要 MSVC Build Tools）
+python site/tools/build_voices.py                   # 解码搭档语音（需要 hca2wav.exe 与 ffmpeg）；--partners 27 33 可只处理部分搭档
 ```
 
 脚本默认读取：

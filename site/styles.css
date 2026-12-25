@@ -1384,6 +1384,15 @@ input[type='search']::-webkit-search-decoration {
   flex: 0 0 auto;
   border-radius: 8px;
 }
+/* Copyright partners: tall navigation-character sprite instead of square art */
+.detail-hero-image.square.portrait {
+  width: auto;
+  max-width: min(160px, 36vw);
+  max-height: 200px;
+  aspect-ratio: auto;
+  object-fit: contain;
+  object-position: bottom center;
+}
 .detail-hero-image.plate,
 .detail-hero-image.frame {
   width: min(300px, 42vw);
@@ -1483,6 +1492,33 @@ input[type='search']::-webkit-search-decoration {
 }
 .requirements {
   margin-top: 16px;
+}
+
+/* Partner voice audition */
+.partner-voice {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--md-surface-container);
+}
+.voice-header h3 {
+  margin: 0 0 10px;
+  color: var(--md-on-surface);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.voice-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-controls .mdui-button {
+  flex: 0 0 auto;
+}
+.voice-controls .icon-button.is-playing {
+  color: var(--md-primary);
 }
 .requirements h3 {
   margin: 0 0 8px;

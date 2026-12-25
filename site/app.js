@@ -1,4 +1,4 @@
-/* global document, window, location, history, localStorage, navigator, URLSearchParams, setTimeout, clearTimeout, IntersectionObserver, requestAnimationFrame, MutationObserver, Node, Element, HTMLInputElement, HTMLTextAreaElement */
+/* global document, window, location, history, localStorage, navigator, URLSearchParams, setTimeout, clearTimeout, IntersectionObserver, requestAnimationFrame, MutationObserver, Node, Element, HTMLInputElement, HTMLTextAreaElement, Audio, CSS */
 
 const DATA_URL = 'data/catalog.json';
 const THEME_KEY = 'sdgb-theme';
@@ -29,6 +29,9 @@ const state = {
   observer: null,
   snackbarTimer: null,
   snackbarHideTimer: null,
+  voiceAudio: null,
+  voiceItem: null,
+  voiceFile: null,
 };
 
 const dom = {};
@@ -1078,7 +1081,10 @@ function detailHeroHTML(item, cat) {
   if (cat === 'icon' || cat === 'chara' || cat === 'partner') {
     const src = cat === 'partner' ? item.art || item.img : item.img;
     if (src) {
-      return `<img class="collection-image square detail-hero-image" src="${esc(src)}" alt="${esc(item._name)}" decoding="async">`;
+      // Copyright partners show a tall navigation-character sprite instead of
+      // the square result illustration.
+      const portrait = cat === 'partner' && item.isCopyright && item.art ? ' portrait' : '';
+      return `<img class="collection-image square detail-hero-image${portrait}" src="${esc(src)}" alt="${esc(item._name)}" decoding="async">`;
     }
     return `<div class="detail-placeholder">${icon('image')}<span>暂无立绘</span></div>`;
   }
@@ -1119,7 +1125,7 @@ function detailRowsHTML(item, cat) {
     if (item.isEffect) extra = { icon: 'auto_awesome', text: '动态特效' };
     else if (item.isDefault) extra = { icon: 'verified', text: '默认收录' };
   } else if (cat === 'chara') {
-    if (item.isDisabled) extra = { icon: 'lock', text: '原表已停用' };
+    if (item.isDisabled) extra = { icon: 'lock', text: '已停用' };
     else if (item.color) extra = { icon: 'palette', text: `系列：${item.color}` };
   } else if (cat === 'partner') {
     if (item.isCopyright) extra = { icon: 'lock', text: '版权联动' };
@@ -1136,12 +1142,95 @@ function detailRowsHTML(item, cat) {
 function detailNotesHTML(item, cat) {
   const notes = [];
   if (cat === 'chara' && item.isDisabled) {
-    notes.push('该条目在原表中标记为停用，当前资源包中没有对应立绘。');
+    notes.push('该条目被标记为停用，当前资源包中没有对应素材。');
   }
-  if (cat === 'partner' && !item.art) {
+  if (cat === 'partner' && item.isCopyright && item.art) {
+    /* notes.push('该版权联动搭档在游戏内没有专属结算立绘，此处展示其导航角色（ナビキャラ）的整身立绘。'); */
+  } else if (cat === 'partner' && !item.art) {
     notes.push('该版权联动搭档未提供专属全身立绘，当前以搭档图标展示。');
   }
   return notes.map((note) => `<p class="collection-note">${esc(note)}</p>`).join('');
+}
+
+/* --------------------------------------------------------------------------
+    Partner voice audition (clips decoded from Voice_Partner ACB/AWB banks)
+    -------------------------------------------------------------------------- */
+
+function voiceFileList(item) {
+  const list = [];
+  for (const voice of item.voices || []) {
+    for (const file of voice.files || []) {
+      list.push({ name: voice.name, file, tags: voice.tags || [] });
+    }
+  }
+  return list;
+}
+
+function detailVoicesHTML(item, cat) {
+  if (cat !== 'partner' || !item.voices?.length) return '';
+  return `
+    <section class="partner-voice" aria-label="搭档语音">
+      <div class="voice-header">
+        <h3>搭档语音</h3>
+      </div>
+      <div class="voice-controls">
+        <button class="mdui-button tonal" type="button" data-voice-random>${icon('casino')}随机播放语音</button>
+        <button class="icon-button" type="button" data-voice-stop aria-label="停止播放" title="停止播放">${icon('stop_circle')}</button>
+      </div>
+    </section>`;
+}
+
+function stopVoicePlayback() {
+  const audio = state.voiceAudio;
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+  if (state.voiceItem) {
+    state.voiceItem.classList.remove('is-playing');
+    state.voiceItem = null;
+  }
+  state.voiceFile = null;
+}
+
+function playVoice(url, name, button = null) {
+  if (!state.voiceAudio) state.voiceAudio = new Audio();
+  const audio = state.voiceAudio;
+  if (button && state.voiceItem === button && !audio.paused) {
+    stopVoicePlayback();
+    return;
+  }
+  if (state.voiceItem) state.voiceItem.classList.remove('is-playing');
+  state.voiceItem = button;
+  state.voiceFile = url;
+  if (button) button.classList.add('is-playing');
+  audio.pause();
+  audio.src = url;
+  audio.play().catch(() => {
+    showSnackbar('语音播放失败');
+    stopVoicePlayback();
+    return;
+  });
+  audio.onended = () => {
+    if (state.voiceFile === url) stopVoicePlayback();
+  };
+  audio.onerror = () => {
+    showSnackbar('语音文件不存在或无法播放');
+    stopVoicePlayback();
+  };
+}
+
+function playRandomVoice() {
+  const item = state.currentItem?.item;
+  if (!item) return;
+  const files = voiceFileList(item);
+  if (!files.length) return;
+  let pick = files[Math.floor(Math.random() * files.length)];
+  if (files.length > 1 && pick.file === state.voiceFile) {
+    pick = files[(files.indexOf(pick) + 1) % files.length];
+  }
+  playVoice(pick.file, pick.name);
 }
 
 function fillDetail(cat, item) {
@@ -1169,6 +1258,7 @@ function fillDetail(cat, item) {
             <div class="collection-summary">${detailRowsHTML(item, cat)}</div>
           </div>
           ${detailNotesHTML(item, cat)}
+          ${detailVoicesHTML(item, cat)}
           <section class="requirements" aria-label="获取说明">
             <h3>获取说明</h3>
             ${requirements}
@@ -1254,6 +1344,7 @@ function handleItemRoute(route) {
 
 function closeDetail() {
   if (!dom.detailDialog.open) return;
+  stopVoicePlayback();
   const context = state.itemContext;
   const target = state.currentView?.hash || context?.originHash || collectionsHash(state.view);
   dom.detailDialog.close();
@@ -1270,6 +1361,7 @@ function closeDetail() {
 
 function stepDetail(delta) {
   if (!state.currentItem) return;
+  stopVoicePlayback();
   const { cat, list, index } = state.currentItem;
   const nextIndex = index + delta;
   if (nextIndex < 0 || nextIndex >= list.length) return;
@@ -1319,6 +1411,14 @@ function handleGlobalClick(event) {
   }
   if (target.closest('[data-detail-copy]')) {
     copyDetailId();
+    return;
+  }
+  if (target.closest('[data-voice-random]')) {
+    playRandomVoice();
+    return;
+  }
+  if (target.closest('[data-voice-stop]')) {
+    stopVoicePlayback();
     return;
   }
   const prevButton = target.closest('[data-detail-prev]');

@@ -118,6 +118,9 @@ AB_PREFIX = {
     "partner_full": ("ui_partnerresult", "UI_PartnerResult"),
 }
 AB_NAME_RE = re.compile(r"^(ui_icon|ui_plate|ui_frame|ui_chara|ui_partnerresult|ui_partner)_(\d+)\.ab$", re.IGNORECASE)
+# Copyright partners ship no UI_PartnerResult illustration (placeholder art);
+# their full-body art is the single-sprite navigation character texture instead.
+NAVICHARA_DIR_RE = re.compile(r"^ui_navichara_(\d+)$", re.IGNORECASE)
 
 
 def norm_key(value: str) -> str:
@@ -239,6 +242,23 @@ def build_ab_index(packs: list[Path]) -> dict[tuple[str, int], Path]:
     return index
 
 
+def build_navichara_index(packs: list[Path]) -> dict[int, Path]:
+    """Map navigation character id -> the sprite bundle holding its body texture."""
+    index: dict[int, Path] = {}
+    for pack in packs:
+        parts_root = pack / "AssetBundleImages" / "navichara" / "sprite" / "parts"
+        if not parts_root.is_dir():
+            continue
+        for folder in parts_root.iterdir():
+            match = NAVICHARA_DIR_RE.match(folder.name)
+            if not match or not folder.is_dir():
+                continue
+            bundles = sorted(p for p in folder.glob("*.ab") if not p.name.endswith(".manifest"))
+            if bundles:
+                index[int(match.group(1))] = bundles[0]
+    return index
+
+
 # ---------------------------------------------------------------------------
 # XML data
 # ---------------------------------------------------------------------------
@@ -324,10 +344,23 @@ def load_category(
             item["isEffect"] = clean(root.findtext("isEffect")) == "true"
         elif kind == "partner":
             item["img"] = f"assets/partners/{item_id}.webp"
+            navi_node = root.find("naviChara")
+            navi_id = clean(navi_node.findtext("id")) if navi_node is not None else ""
+            item["naviChara"] = int(navi_id) if navi_id.isdigit() else None
+            item["roomEntryVoice"] = child_text(root, "partnerRoomEntryVoice")
+            item["intimateUpVoices"] = [
+                v
+                for v in (
+                    child_text(root, "intimateUpVoice01"),
+                    child_text(root, "intimateUpVoice02"),
+                    child_text(root, "intimateUpVoice03"),
+                )
+                if v and v != "なし"
+            ]
             # UI_PartnerResult_000027 / 000033 are placeholder Derakkuma art for
-            # copyright partners. Only expose a full illustration when it is
-            # the partner's own artwork.
-            has_full = (not item["isCopyright"]) and (not item["isDisabled"])
+            # copyright partners. Regular partners use their own result art;
+            # copyright partners fall back to the navigation character sprite.
+            has_full = not item["isDisabled"]
             item["art"] = f"assets/partners-full/{item_id}.webp" if has_full else None
         items.append(item)
     items.sort(key=lambda row: row["id"])
@@ -368,6 +401,53 @@ def summarize_versions(items: list[dict]) -> list[dict]:
             }
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Partner voice clips (decoded by build_voices.py from SoundData ACB/AWB banks)
+# ---------------------------------------------------------------------------
+
+VOICE_ROOT = "assets/partner-voice"
+
+
+def attach_partner_voices(items: list[dict], sound_data: Path | None) -> int:
+    """Add ``voices`` (name -> mp3 list) to partner items whose clips exist on disk."""
+    if sound_data is None:
+        return 0
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from cri_utf import Acb
+    except ImportError:
+        print("[warn] cri_utf.py unavailable; partner voices not indexed")
+        return 0
+    total = 0
+    for item in items:
+        voice_dir = OUTPUT_ASSETS / "partner-voice" / str(item["id"])
+        acb = sound_data / f"Voice_Partner_{item['id']:06d}.acb"
+        if not voice_dir.is_dir() or not acb.is_file():
+            continue
+        voices = []
+        for name, _cue_index, _waves in Acb(acb).cues():
+            candidates = sorted(voice_dir.glob(f"{name}.mp3")) + sorted(
+                voice_dir.glob(f"{name}-*.mp3")
+            )
+            files = [
+                f"{VOICE_ROOT}/{item['id']}/{path.name}"
+                for path in candidates
+                if path.stem == name or path.stem[len(name) + 1 :].isdigit()
+            ]
+            if not files:
+                continue
+            tags = []
+            if name == item.get("roomEntryVoice"):
+                tags.append("entry")
+            if name in (item.get("intimateUpVoices") or []):
+                tags.append("intimate")
+            voices.append({"name": name, "files": files, "tags": tags})
+        if voices:
+            item["voices"] = voices
+            total += sum(len(v["files"]) for v in voices)
+    return total
 
 
 # ---------------------------------------------------------------------------
@@ -462,15 +542,20 @@ def build_image_jobs(
     ab_index: dict[tuple[str, int], Path],
     assets: Path,
     items_by_category: dict[str, list[dict]],
+    navichara_index: dict[int, Path] | None = None,
 ) -> tuple[list[tuple[str, tuple[str, str, int, int, str]]], list[str]]:
     jobs: list[tuple[str, tuple[str, str, int, int, str]]] = []
     missing: list[str] = []
+    navichara_index = navichara_index or {}
 
-    def add_job(kind: str, item_id: int) -> None:
+    def add_job(kind: str, item_id: int, src: Path | None = None) -> None:
         folder, quality, method, _ = IMAGE_JOBS[kind]
         ab_prefix, tex_prefix = AB_PREFIX[kind]
-        src = ab_index.get((ab_prefix, item_id))
         texture_name = f"{tex_prefix}_{item_id:06d}"
+        if src is None:
+            src = ab_index.get((ab_prefix, item_id))
+        else:
+            texture_name = "UI_Navichara"
         if src is None:
             missing.append(f"{kind}:{item_id} ({texture_name}, no .ab bundle in any pack)")
             return
@@ -492,7 +577,17 @@ def build_image_jobs(
         if item.get("img"):
             add_job("partner", item["id"])
         if item.get("art"):
-            add_job("partner_full", item["id"])
+            if item.get("isCopyright"):
+                navi_src = navichara_index.get(item.get("naviChara") or -1)
+                if navi_src is None:
+                    missing.append(
+                        f"partner_full:{item['id']} (copyright partner, no navichara "
+                        f"{item.get('naviChara')} sprite bundle)"
+                    )
+                    continue
+                add_job("partner_full", item["id"], navi_src)
+            else:
+                add_job("partner_full", item["id"])
     return jobs, missing
 
 
@@ -526,6 +621,7 @@ def main() -> int:
     )
     parser.add_argument("--force-images", action="store_true", help="Rebuild all WebP images even if cached")
     parser.add_argument("--skip-images", action="store_true", help="Only rebuild catalog.json (no AB decoding)")
+    parser.add_argument("--no-voices", action="store_true", help="Do not index partner voice clips")
     parser.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 4))
     args = parser.parse_args()
 
@@ -557,6 +653,14 @@ def main() -> int:
         items_by_category[kind] = items
         print(f"[data] {kind:8s} {len(items):5d} rows")
 
+    # Voice clips decoded by build_voices.py (optional; needs the SoundData banks).
+    voice_count = 0
+    if not args.no_voices:
+        sound_data = next((pack / "SoundData" for pack in packs if (pack / "SoundData").is_dir()), None)
+        voice_count = attach_partner_voices(items_by_category["partner"], sound_data)
+        with_voices = sum(1 for item in items_by_category["partner"] if item.get("voices"))
+        print(f"[data] partner voice clips indexed: {voice_count} files across {with_voices} partners")
+
     # Convert artwork directly from the game's AssetBundle (.ab) files.
     missing_images: list[str] = []
     if not args.skip_images:
@@ -566,8 +670,9 @@ def main() -> int:
                 if target.exists():
                     shutil.rmtree(target)
         ab_index = build_ab_index(packs)
+        navichara_index = build_navichara_index(packs)
         print(f"[ab  ] indexed {len(ab_index)} bundle files across {len(packs)} pack(s)", flush=True)
-        jobs, missing_images = build_image_jobs(ab_index, OUTPUT_ASSETS, items_by_category)
+        jobs, missing_images = build_image_jobs(ab_index, OUTPUT_ASSETS, items_by_category, navichara_index)
         cache = load_art_cache()
         next_cache: dict[str, dict] = {}
         total_done = 0
@@ -627,6 +732,8 @@ def main() -> int:
             "copyrightCount": sum(1 for item in items if item["isCopyright"]),
             "effectCount": sum(1 for item in items if item.get("isEffect")),
         }
+        if kind == "partner":
+            meta["voiceCount"] = sum(len(item.get("voices") or []) for item in items)
         categories.append(meta)
 
     global_versions = [

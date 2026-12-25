@@ -14,7 +14,9 @@ const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const args = process.argv.slice(2);
 const openBrowser = args.includes("--open");
 const portArg = args.find((arg) => /^\d+$/.test(arg));
-const preferredPort = Number(portArg || process.env.PORT || 4173);
+// 4173 sits inside a Windows reserved range on some machines (Hyper-V/WSL
+// exclusions 4105-4204), so the default avoids it; occupied ports are skipped.
+const preferredPort = Number(portArg || process.env.PORT || 8765);
 const host = "127.0.0.1";
 
 const MIME = {
@@ -34,6 +36,7 @@ const MIME = {
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
+  ".mp3": "audio/mpeg",
 };
 
 function safeFilePath(urlPath) {
@@ -95,7 +98,12 @@ const server = http.createServer((req, res) => {
 
 function listen(port, attemptsLeft = 12) {
   server.once("error", (error) => {
-    if (error.code === "EADDRINUSE" && attemptsLeft > 0 && !portArg) {
+    // EADDRINUSE: port busy. EACCES: Windows refuses the port (reserved /
+    // excluded range, e.g. Hyper-V). Both are skipped when no port was given.
+    const retryable = error.code === "EADDRINUSE" || error.code === "EACCES";
+    if (retryable && attemptsLeft > 0 && !portArg) {
+      server.setMaxListeners(server.getMaxListeners() + 1);
+      console.warn(`[SDGB Archive] 端口 ${port} 不可用（${error.code}），尝试 ${port + 1} ...`);
       listen(port + 1, attemptsLeft - 1);
       return;
     }

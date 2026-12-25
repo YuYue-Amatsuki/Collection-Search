@@ -29,6 +29,9 @@ __pycache__/
 *.pyc
 node_modules/
 /site/tools/.art-cache.json
+/site/tools/.voice-work/
+/site/tools/.voice-cache.json
+.tmp-probe/
 .pipdeps/
 .pip-tmp/
 .pip-cache/
