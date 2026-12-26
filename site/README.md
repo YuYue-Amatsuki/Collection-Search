@@ -18,7 +18,7 @@
 - 默认地址为 `http://127.0.0.1:4173/`。若 4173 端口已被占用，脚本会自动尝试下一个端口。
 - 也可使用 `cd site && python -m http.server 4173`，然后访问 `http://127.0.0.1:4173/`。
 
-> 请通过本地 HTTP 服务器访问，不要直接双击 `index.html`。浏览器会拦截 `file://` 页面读取 `data/catalog.json`。
+> 请通过本地 HTTP 服务器访问，不要直接双击 `index.html`。浏览器会拦截 `file://` 页面读取 `data/meta.json` 与 `data/categories/*.json`。
 
 ## GitHub Pages 部署
 
@@ -48,7 +48,7 @@
 | 称号 `CollectionTitle`：`title-color-wrapper` 胶囊徽章、`title-color-indicator` 圆角底色、`h3.title-name`；头像/伙伴/角色 `icon-layout`；姓名框/背景 `plate-frame-layout` | 与参考站一致的 Normal / Bronze / Silver / Gold / Rainbow 徽章配色与 120px 最小宽度；称号过长时在徽章内自动横向滚动往返，不再用省略号截断 |
 | 窄屏 `mdui-dialog[fullscreen]`，顶栏 + 140px 主图 + 信息行 + 获取条件 | 桌面 808px 圆角 MDUI Dialog；≤640px 全屏，主图与信息列纵向排列 |
 | Toast / Snackbar | 底部 `#snackbar` 使用 `popover="manual"` 进入浏览器 top layer（同时保留 `z-index: 1000` 降级），复制编号等提示在详情弹窗与遮罩之上始终可见；支持 `safe-area-inset-bottom` |
-| Material Icons + Roboto + 本地 SEGA 圆体/MO-UD ShinGo；浅色 `#fff8fa` / 深色 `#1d1216` | 字体与图标已本地化在 `vendor/fonts/`，无外部 CDN 请求；显示行自动按日语/中文选择字体 |
+| Material Icons + Roboto + 本地 SEGA 圆体/MO-UD ShinGo（子集化 WOFF2）；浅色 `#fff8fa` / 深色 `#1d1216` | 字体与图标已本地化在 `vendor/fonts/`，无外部 CDN 请求；显示行自动按日语/中文选择字体 |
 
 主题色板以 `#ff699d` 为依据，重新配置了 Material 3 的 primary / secondary / tertiary / surface-container / outline 等角色：浅色背景 `#fff8fa`、深色背景 `#1d1216`，主色 `#ff699d`、浅色次级容器 `#ff9dbb`，深色模式使用对应的浅粉/玫红角色；`meta[name="theme-color"]` 随深浅主题同步为 `#fff8fa` / `#1d1216`。默认跟随系统深浅色，右上角可手动切换并记住选择。
 
@@ -103,8 +103,8 @@
 - **藏品页（默认路由 `#/collections`）**：
   - 顶部固定 56px App Bar，不设侧边栏；收藏品类别使用页面底部的 Material 3 分类导航栏；搜索使用主页筛选栏中的搜索框（也支持 `/` 快捷键）；
   - Material 3 底部分类栏（六类收藏品）：固定在页面底部，与页面同宽，桌面 76px、移动端 64px（另加 `safe-area-inset-bottom`）；每个入口为图标在上、文字在下，当前项图标带 48×28px、14px 圆角胶囊激活指示器，图标由目录 metadata 提供；桌面端与移动端六类入口均分整行、完整显示且不横向滚动；支持点击与方向键切换；内容区底部已预留底栏与安全区空间；
-  - 显示字体规则：含日语假名（平假名/片假名/半角片假名）→ 使用本地 `vendor/fonts/SEGA_MARUGOTHICDB.ttf`；不含假名但含中文汉字（即使混有拉丁字母、数字或符号，例如标题栏「舞萌DX 收藏品查询」与副标题「By 雨月丶Amatsuki」）→ 使用本地 `vendor/fonts/MO-UDShinGoSCGb4-Reg.otf`；既不含假名也不含汉字的纯数字、拉丁字母或符号行（如 `#1`、`ID: 3`、`Ver 1.00`、`niconico＆VOCALOID™`）→ 使用 SEGA 圆体；空白行不标记字体。前端按显示文本块自动分类为 `data-font="jp"`（SEGA 圆体）/ `data-font="cn"`（MO-UD ShinGo），并通过 `MutationObserver` 在动态渲染、筛选、弹窗和加载更多后自动更新；底栏中文标签整行 → MO-UD ShinGo，Material 图标保持自己的图标字体；不改变游戏数据原文；
-  - 字体兼容说明：站点内的 `SEGA_MARUGOTHICDB.ttf` 已用 fontTools 重新保存以修复原文件 `post` 表多余字节，使 Chromium/Edge 的 OTS 字体校验能够正常加载；字体名称、字形与字重保持不变；
+- 显示字体规则：含日语假名（平假名/片假名/半角片假名）→ 使用本地 `vendor/fonts/SEGA_MARUGOTHICDB.woff2`；不含假名但含中文汉字（即使混有拉丁字母、数字或符号，例如标题栏「舞萌DX 收藏品查询」与副标题「By 雨月丶Amatsuki」）→ 使用本地 `vendor/fonts/MO-UDShinGoSCGb4-Reg.woff2`；既不含假名也不含汉字的纯数字、拉丁字母或符号行（如 `#1`、`ID: 3`、`Ver 1.00`、`niconico＆VOCALOID™`）→ 使用 SEGA 圆体；空白行不标记字体。前端按显示文本块自动分类为 `data-font="jp"`（SEGA 圆体）/ `data-font="cn"`（MO-UD ShinGo），并通过 `MutationObserver` 在动态渲染、筛选、弹窗和加载更多后自动更新；底栏中文标签整行 → MO-UD ShinGo，Material 图标保持自己的图标字体；不改变游戏数据原文；
+- 字体兼容与子集化：原始 `SEGA_MARUGOTHICDB.ttf` 已用 fontTools 重新保存以修复 `post` 表多余字节，使其可被 Chromium/Edge 的 OTS 校验加载；该源文件（3.9 MB）与 `MO-UDShinGoSCGb4-Reg.otf`（7.5 MB）现保存在 `tools/font-source/` 仅供重建。`tools/build_fonts.py` 从目录数据与 UI 源码收集站点实际用到的约 1,950 个字符，用 fontTools 子集化并压成 WOFF2：`SEGA_MARUGOTHICDB.woff2` 约 302 KB、`MO-UDShinGoSCGb4-Reg.woff2` 约 364 KB（体积降至约 7.6% / 4.7%），字形、名称、字重不变；源字体本来没有的字符仍与之前一样回退到系统字体。数据更新引入新字符后重新运行脚本即可补齐。
   - 固定在顶部的筛选栏：Material Design 自定义下拉菜单包含 `所有` 和当前类别的官方分类，分类严格按游戏 `CollectionGenre` 表的 **id 升序**排列（不再按数量排序）；点击按钮展开带圆角、阴影和选中勾选标记的菜单；搜索框支持名称、分类、编号、版本及原文说明的即时检索；
   - 参考站样式的卡片网格：标题型 `title-content`、方图横排 `icon-layout`、全宽图片 `plate-frame-layout`；
   - 称号使用参考站 `CollectionTitle` 彩色胶囊徽章：`title-color-wrapper` > `title-color-indicator` + `h3.title-name`，底色与阴影按 Normal / Bronze / Silver / Gold / Rainbow 区分；超长名称在徽章内自动横向往返滚动，悬停或触摸时暂停并支持手动横向滚动，`prefers-reduced-motion` 下仅保留手动滚动；
@@ -135,7 +135,9 @@ site/
 ├── derakkuma.png              用户提供的网站图标原图
 ├── README.md
 ├── data/
-│   └── catalog.json           全量收藏品目录（约 2.7 MB）
+│   ├── catalog.json           全量收藏品目录（约 2.8 MB，供自测与外部工具使用，页面运行时不加载）
+│   ├── meta.json              运行时的轻量元数据（分类、版本、计数）
+│   └── categories/*.json      按类别拆分的运行时数据（title/icon/plate/frame/chara/partner）
 ├── assets/                    3,436 张 WebP 图片（约 109 MB）
 │   ├── derakkuma.png          顶栏品牌 Logo 与 favicon 共用图标
 │   ├── icons/                 头像
@@ -145,7 +147,7 @@ site/
 │   ├── partners/              搭档图标
 │   ├── partners-full/         搭档全身立绘（版权搭档为导航角色整身贴图）
 │   └── partner-voice/         搭档语音 MP3（27 位搭档，2,403 段，约 26 MB）
-├── vendor/fonts/              Roboto、Material Icons、SEGA_MARUGOTHICDB.ttf、MO-UDShinGoSCGb4-Reg.otf
+├── vendor/fonts/              Roboto、Material Icons、子集化 WOFF2 的 SEGA_MARUGOTHICDB 与 MO-UDShinGoSCGb4-Reg
 ├── preview/                   本说明使用的 6 张截图
 └── tools/
     ├── build_catalog.py       从游戏 XML 与 AB(AssetBundle) 重建目录和图片（支持 A001/A005 更新包），并索引已解码的搭档语音
@@ -153,7 +155,9 @@ site/
     ├── cri_utf.py             CRIWARE @UTF（ACB）表解析：语音名 → AWB 波形
     ├── build_hca.bat          用 MSVC 编译 tools/hca/hca2wav.exe（vgmstream clHCA 解码器）
     ├── hca/                   clHCA 解码器源码（来自 vgmstream）与 hca2wav 驱动
-    ├── requirements-build.txt 构建依赖（Pillow、UnityPy）
+    ├── build_fonts.py         按实际用字子集化两个 CJK 显示字体并输出 WOFF2
+    ├── font-source/           原始 SEGA 圆体 TTF 与 MO-UD ShinGo OTF（仅构建用，不部署）
+    ├── requirements-build.txt 构建依赖（Pillow、UnityPy、fonttools[woff]）
     ├── prepare_pages.py       生成可直接上传的 GitHub Pages 目录（工作区 docs/）
     └── selftest.html          真实浏览器内的功能/响应式自测
 ```
@@ -196,9 +200,9 @@ site/
 
 ## 重新生成数据
 
-最省事的方式是双击工作区根目录的 `update_data.bat`：它会依次检查依赖、编译 HCA 解码器（如缺失）、重建目录与图片、解码搭档语音、再把语音索引写回目录，最后打开站点预览。可附加参数：`update_data.bat <StreamingAssets 路径>`、`--force`（忽略缓存全部重新解码）、`--no-open`（不打开浏览器）。
+最省事的方式是双击工作区根目录的 `update_data.bat`：它会依次检查依赖、编译 HCA 解码器（如缺失）、重建目录与图片、重新子集化显示字体、解码搭档语音、再把语音索引写回目录，最后打开站点预览。可附加参数：`update_data.bat <StreamingAssets 路径>`、`--force`（忽略缓存全部重新解码）、`--no-open`（不打开浏览器）。
 
-先安装构建依赖（UnityPy 用于直接解码游戏 `.ab`，Pillow 用于写入 WebP）：
+先安装构建依赖（UnityPy 用于直接解码游戏 `.ab`，Pillow 用于写入 WebP，fontTools 用于子集化字体）：
 
 ```bash
 python -m pip install -r site/tools/requirements-build.txt
@@ -209,7 +213,8 @@ python -m pip install -r site/tools/requirements-build.txt
 ```bash
 python site/tools/build_catalog.py                  # 读取 A000 与所有自动发现的 A### 更新包；图片增量转换
 python site/tools/build_catalog.py --force-images   # 清空已生成的 WebP 并从 AB 全部重新解码
-python site/tools/build_catalog.py --skip-images    # 只重建 data/catalog.json（不需要 UnityPy）
+python site/tools/build_catalog.py --skip-images    # 只重建 data/catalog.json 及运行时拆分数据（不需要 UnityPy）
+python site/tools/build_fonts.py                    # 按当前用字重新子集化两个 CJK 字体为 WOFF2（需要 fonttools[woff]）
 site\tools\build_hca.bat                            # 首次：编译 HCA 解码器（需要 MSVC Build Tools）
 python site/tools/build_voices.py                   # 解码搭档语音（需要 hca2wav.exe 与 ffmpeg）；--partners 27 33 可只处理部分搭档
 ```
@@ -240,6 +245,15 @@ python site/tools/build_voices.py                   # 解码搭档语音（需�
 - 六类分类图标与收藏品类型 ID 由 `CATEGORY_META` 输出到 `meta.categories[].icon` / `meta.categories[].typeId`（称号 2、头像 3、姓名框 1、背景 11、旅行伙伴 9、搭档 10），前端底栏与详情图标/类型徽章直接使用该 metadata。
 - 目录 metadata 只保留当前站点需要的字段（`title`、`sourceVersion`、`generatedAt`、`total`、`categoryOrder`、`categories`、`versions`、`notes`），不再输出旧首页的 `showcase` 等无用字段。
 - 已用新的 AB 构建流程全量生成并验证：7,056 条记录、六类数量不变，全部 `cond === condRaw`；3,436 张输出图全部成功来自 AB 解码（缓存 3,436 条），仅 5 条原本被裁剪的原始空白恢复为 XML 原值。
+- **运行时数据拆分**：`build_catalog.py` 除完整 `data/catalog.json` 外，还输出 `data/meta.json` 与 `data/categories/{title,icon,plate,frame,chara,partner}.json`。拆分文件省略前端不读取的冗余字段（`cond` 与 `condRaw` 相同的重复值、构建辅助字段 `vrank` / `sourceDir`），完整目录仍保留全部字段供自测与外部工具使用。
+- **字体子集化**：`build_fonts.py` 需要 `fonttools[woff]`（fontTools + brotli）；若依赖缺失会保留现有 WOFF2 并给出提示。新增文本出现生僻新字符时，重新运行该脚本即可。
+
+## 加载性能优化
+
+- **字体瘦身（最大收益）**：首屏原先要下载 3.9 MB 的 SEGA 圆体 TTF + 7.5 MB 的 MO-UD ShinGo OTF，共约 11.4 MB。现在只保留站点实际用到的字形并转为 WOFF2：302 KB + 364 KB，合计约 666 KB（减少约 94%），字形与显示规则不变；`index.html` 预加载这两个字体与 Material Icons，文字更早出现。
+- **按类别懒加载目录**：浏览器先取 `data/meta.json`（约 4 KB，brotli 压缩后）和当前类别的 `data/categories/<类别>.json`，渲染完成后的空闲时间再依次预取其余类别。首屏（称号）只下载约 83 KB（brotli）/108 KB（gzip），而不再等待整份 2.9 MB 的 `catalog.json`（gzip 约 267 KB）；切换到其他类别或打开深链时若尚未预取完成，会复用同一个加载 Promise，不会重复请求。
+- **本地预览服务器**：`server.mjs` 对 HTML/CSS/JS/JSON 启用 brotli（优先）与 gzip 压缩并缓存结果，文本资源带 ETag，重复访问命中 `304 Not Modified`；图片、字体、语音设置 `Cache-Control: public, max-age=86400`。GitHub Pages 本身会自动 gzip，字体子集与数据拆分同样生效。
+- **首屏流量估算**：HTML/CSS/JS（约 23 KB br/gzip）+ 字体（约 791 KB，含 Material Icons）+ 元数据与称号数据（约 87 KB br）+ Logo ≈ **1.0 MB**；优化前仅字体与完整目录就约 12 MB（未计图片）。
 
 ## 说明
 

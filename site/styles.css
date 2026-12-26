@@ -37,42 +37,42 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.woff2') format('woff2');
 }
 @font-face {
   font-family: 'SEGA_MARUGOTHICDB';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.woff2') format('woff2');
 }
 @font-face {
   font-family: 'SEGA_MARUGOTHICDB';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('vendor/fonts/SEGA_MARUGOTHICDB.ttf') format('truetype');
+  src: url('vendor/fonts/SEGA_MARUGOTHICDB.woff2') format('woff2');
 }
 @font-face {
   font-family: 'MO-UDShinGoSCGb4-Reg';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.woff2') format('woff2');
 }
 @font-face {
   font-family: 'MO-UDShinGoSCGb4-Reg';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.woff2') format('woff2');
 }
 @font-face {
   font-family: 'MO-UDShinGoSCGb4-Reg';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.otf') format('opentype');
+  src: url('vendor/fonts/MO-UDShinGoSCGb4-Reg.woff2') format('woff2');
 }
 
 :root {

@@ -4,8 +4,9 @@ rem  One-click update of all SaltNet collection-site data from
 rem  the game files.
 rem    1) check Python deps, HCA decoder and ffmpeg
 rem    2) build_catalog.py        rebuild catalog.json + WebP (cached)
-rem    3) build_voices.py         decode partner voices to MP3 (changed banks only)
-rem    4) build_catalog.py --skip-images   index the voices in catalog.json
+rem    3) build_fonts.py          subset display fonts to WOFF2 for used glyphs
+rem    4) build_voices.py         decode partner voices to MP3 (changed banks only)
+rem    5) build_catalog.py --skip-images   index the voices in catalog.json
 rem
 rem  Usage:
 rem    update_data.bat                       default game path
@@ -78,7 +79,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/4] Rebuilding catalog and images
+echo [2/5] Rebuilding catalog and images
 python site\tools\build_catalog.py --data-root "%GAME_ROOT%" %FORCE%
 if errorlevel 1 (
     echo [ERROR] catalog build failed
@@ -87,14 +88,21 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/4] Decoding partner voices
+echo [3/5] Subsetting display fonts (WOFF2)
+python site\tools\build_fonts.py
+if errorlevel 1 (
+    echo [WARN] font subsetting failed; existing WOFF2 fonts are kept
+)
+
+echo.
+echo [4/5] Decoding partner voices
 python site\tools\build_voices.py --sound-data "%GAME_ROOT%\A000\SoundData" --skip-existing %VFORCE%
 if errorlevel 1 (
     echo [WARN] voice decoding failed; previously decoded clips are kept
 )
 
 echo.
-echo [4/4] Indexing voices in the catalog
+echo [5/5] Indexing voices in the catalog
 python site\tools\build_catalog.py --data-root "%GAME_ROOT%" --skip-images
 if errorlevel 1 (
     echo [ERROR] catalog rebuild failed
@@ -104,8 +112,8 @@ if errorlevel 1 (
 
 echo.
 echo ===== Update finished =====
-echo catalog: site\data\catalog.json
-echo images : site\assets\      voices: site\assets\partner-voice\
+echo catalog: site\data\catalog.json (full) + meta.json + categories\*.json (runtime)
+echo images : site\assets\      voices: site\assets\partner-voice\      fonts: site\vendor\fonts\*.woff2
 echo Run "git status" to review the changes before committing.
 if defined OPEN (
     echo Opening site preview ...

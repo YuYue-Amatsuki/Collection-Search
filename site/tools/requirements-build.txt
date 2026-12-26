@@ -1,3 +1,5 @@
 # Runtime dependencies for site/tools/build_catalog.py
 Pillow>=10
 UnityPy>=1.25
+# Optional: needed only by build_fonts.py (subset fonts -> WOFF2)
+fonttools[woff]>=4.50

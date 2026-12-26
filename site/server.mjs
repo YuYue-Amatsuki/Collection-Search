@@ -2,13 +2,19 @@
 /**
  * Tiny dependency-free static server for the SDGB Collection Archive.
  * Usage: node server.mjs [port] [--open]
+ *
+ * Local preview speed features:
+ *  - brotli / gzip compression for text assets (cached in memory per file version)
+ *  - ETag + 304 Not Modified revalidation for HTML / JS / CSS / JSON
+ *  - long-lived caching for images, fonts and audio
  */
 
 import http from "node:http";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { exec } from "node:child_process";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const args = process.argv.slice(2);
@@ -34,10 +40,15 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".woff2": "font/woff2",
+  ".woff": "font/woff",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
   ".mp3": "audio/mpeg",
 };
+
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".mjs", ".json", ".svg", ".txt", ".md"]);
+const MIN_COMPRESS_BYTES = 1024;
+const compressionCache = new Map();
 
 function safeFilePath(urlPath) {
   let decoded;
@@ -52,7 +63,60 @@ function safeFilePath(urlPath) {
   return fullPath;
 }
 
-const server = http.createServer((req, res) => {
+/** Negotiate brotli > gzip > identity, honouring q=0. */
+function pickEncoding(header) {
+  if (!header) return null;
+  const accepted = new Map();
+  for (const part of String(header).split(",")) {
+    const [rawName, ...params] = part.trim().split(";");
+    const name = rawName.trim().toLowerCase();
+    if (!name) continue;
+    let q = 1;
+    for (const param of params) {
+      const [key, value] = param.trim().split("=");
+      if (key && key.toLowerCase() === "q") {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed)) q = parsed;
+      }
+    }
+    accepted.set(name, q);
+  }
+  const weight = (name) => accepted.get(name) ?? accepted.get("*") ?? 0;
+  if (weight("br") > 0) return "br";
+  if (weight("gzip") > 0) return "gzip";
+  return null;
+}
+
+/** Compress once per file version and keep the result in memory. */
+function compressedVariant(filePath, stat, encoding) {
+  const cacheKey = `${filePath}|${stat.mtimeMs}|${stat.size}`;
+  let entry = compressionCache.get(cacheKey);
+  if (!entry) {
+    // Drop stale versions of the same file so the cache stays small.
+    for (const key of compressionCache.keys()) {
+      if (key.startsWith(`${filePath}|`)) compressionCache.delete(key);
+    }
+    entry = { source: cacheKey };
+    compressionCache.set(cacheKey, entry);
+  }
+  if (encoding === "br") {
+    if (!entry.br) {
+      entry.br = brotliCompressSync(readFileSync(filePath), {
+        params: {
+          [zlibConstants.BROTLI_PARAM_QUALITY]: 5,
+          [zlibConstants.BROTLI_PARAM_SIZE_HINT]: stat.size,
+        },
+      });
+    }
+    return entry.br;
+  }
+  if (!entry.gz) {
+    entry.gz = gzipSync(readFileSync(filePath), { level: 6 });
+  }
+  return entry.gz;
+}
+
+function handleRequest(req, res) {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
     res.end("Method Not Allowed");
@@ -75,17 +139,41 @@ const server = http.createServer((req, res) => {
   }
   const stat = statSync(filePath);
   const ext = extname(filePath).toLowerCase();
-  const isAsset = /\.(webp|png|jpg|jpeg|ico)$/i.test(filePath);
+  const isAsset = /\.(webp|png|jpg|jpeg|gif|ico|woff2?|mp3)$/i.test(filePath);
+  const compressible = COMPRESSIBLE.has(ext) && stat.size >= MIN_COMPRESS_BYTES;
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const headers = {
     "Content-Type": MIME[ext] || "application/octet-stream",
-    "Content-Length": stat.size,
     "Cache-Control": isAsset ? "public, max-age=86400" : "no-cache",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
   };
+  if (compressible) headers.Vary = "Accept-Encoding";
+  headers.ETag = etag;
+
+  const ifNoneMatch = req.headers["if-none-match"];
+  if (ifNoneMatch && String(ifNoneMatch).split(",").some((tag) => tag.trim() === etag || tag.trim() === "*")) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+
+  let body = null;
+  const encoding = compressible ? pickEncoding(req.headers["accept-encoding"]) : null;
+  if (encoding) {
+    body = compressedVariant(filePath, stat, encoding);
+    headers["Content-Encoding"] = encoding;
+    headers["Content-Length"] = body.length;
+  } else {
+    headers["Content-Length"] = stat.size;
+  }
   res.writeHead(200, headers);
   if (req.method === "HEAD") {
     res.end();
+    return;
+  }
+  if (body) {
+    res.end(body);
     return;
   }
   const stream = createReadStream(filePath);
@@ -94,7 +182,13 @@ const server = http.createServer((req, res) => {
     res.end();
   });
   stream.pipe(res);
-});
+}
+
+const server = http.createServer(handleRequest);
+// Large JSON / JS / images benefit from HTTP keep-alive; Node's defaults are
+// fine but a generous timeout avoids reconnects during slow local loads.
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 function listen(port, attemptsLeft = 12) {
   server.once("error", (error) => {

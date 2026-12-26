@@ -51,6 +51,10 @@ DEFAULT_STREAMING_ROOT = Path(
 DEFAULT_A000 = DEFAULT_STREAMING_ROOT / "A000"
 PACK_DIR_RE = re.compile(r"^A\d{3}$")
 OUTPUT_DATA = SITE_DIR / "data" / "catalog.json"
+# Runtime payload split for the browser: tiny metadata + one file per category.
+# The page only fetches the category it shows first and loads the rest on demand.
+OUTPUT_META = SITE_DIR / "data" / "meta.json"
+OUTPUT_CATEGORY_DIR = SITE_DIR / "data" / "categories"
 OUTPUT_ASSETS = SITE_DIR / "assets"
 ART_CACHE_PATH = SITE_DIR / "tools" / ".art-cache.json"
 IMAGE_PIPELINE_VERSION = 2
@@ -763,6 +767,25 @@ def main() -> int:
     OUTPUT_DATA.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_DATA.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+    # Split runtime data: meta.json + categories/<cat>.json. The split copies
+    # omit fields the front end never reads (``cond`` duplicates ``condRaw``;
+    # ``vrank`` / ``sourceDir`` are build-time helpers), while catalog.json stays
+    # complete for the self-test and other tools.
+    runtime_omit = ("cond", "vrank", "sourceDir")
+    OUTPUT_META.write_text(json.dumps(catalog["meta"], ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    OUTPUT_CATEGORY_DIR.mkdir(parents=True, exist_ok=True)
+    for kind in CATEGORY_ORDER:
+        slim = [
+            {key: value for key, value in item.items() if key not in runtime_omit}
+            for item in items_by_category[kind]
+        ]
+        (OUTPUT_CATEGORY_DIR / f"{kind}.json").write_text(
+            json.dumps(slim, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+    runtime_bytes = OUTPUT_META.stat().st_size + sum(
+        (OUTPUT_CATEGORY_DIR / f"{kind}.json").stat().st_size for kind in CATEGORY_ORDER
+    )
+
     print("\n[summary]")
     for category in categories:
         print(
@@ -771,6 +794,7 @@ def main() -> int:
             f"默认 {category['defaultCount']} | 停用 {category['disabledCount']}"
         )
     print(f"  TOTAL {catalog['meta']['total']} 条；目录 {OUTPUT_DATA.stat().st_size / 1024 / 1024:.2f} MB")
+    print(f"  runtime split: meta.json + categories/*.json = {runtime_bytes / 1024 / 1024:.2f} MB raw")
     print(f"  elapsed {time.time() - click_start:.1f}s")
     return 0
 

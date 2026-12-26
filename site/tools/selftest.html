@@ -187,7 +187,8 @@
         );
         t("特殊数据仍完整保留",
           item("title", 258147).name === "\u3000" && item("chara", 559999).isDisabled === true &&
-          !item("partner", 27).art && !item("partner", 33).art,
+          item("partner", 27).art === "assets/partners-full/27.webp" &&
+          item("partner", 33).art === "assets/partners-full/33.webp",
         );
         t("目录中的收藏品编号不再补零",
           item("title", 1).code === "1" && item("icon", 1).code === "1" &&

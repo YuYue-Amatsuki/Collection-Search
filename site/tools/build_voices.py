@@ -212,8 +212,7 @@ def main() -> int:
     ffmpeg = find_ffmpeg(args.ffmpeg)
     ids = args.partners or partner_ids(args.catalog)
     cache = load_cache()
-    if args.force:
-        cache = {}
+    skip_existing = args.skip_existing and not args.force
     for partner_id in ids:
         stem = f"Voice_Partner_{partner_id:06d}"
         awb = args.sound_data / f"{stem}.awb"
@@ -221,7 +220,7 @@ def main() -> int:
         if not awb.is_file() or not acb.is_file():
             print(f"[warn] {stem}: bank not found, skipped")
             continue
-        decode_bank(ffmpeg, awb, acb, partner_id, args.key, cache, args.skip_existing)
+        decode_bank(ffmpeg, awb, acb, partner_id, args.key, cache, skip_existing)
     save_cache(cache)
     if WORK_ROOT.exists() and not any(WORK_ROOT.iterdir()):
         WORK_ROOT.rmdir()

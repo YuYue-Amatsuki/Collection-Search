@@ -1,6 +1,10 @@
 /* global document, window, location, history, localStorage, navigator, URLSearchParams, setTimeout, clearTimeout, IntersectionObserver, requestAnimationFrame, MutationObserver, Node, Element, HTMLInputElement, HTMLTextAreaElement, Audio, CSS */
 
-const DATA_URL = 'data/catalog.json';
+// Runtime data is split: a tiny meta.json plus one JSON file per category.
+// Only the category being shown is fetched before first paint; the others are
+// prefetched while the browser is idle and cached in memory / HTTP cache.
+const META_URL = 'data/meta.json';
+const CATEGORY_URL = (cat) => `data/categories/${cat}.json`;
 const THEME_KEY = 'sdgb-theme';
 const PAGE_SIZE = 24;
 
@@ -20,6 +24,10 @@ const state = {
   cats: {},
   catMap: {},
   allItems: [],
+  loaded: {},
+  loading: {},
+  routeSeq: 0,
+  prefetchStarted: false,
   view: { type: 'title', q: '', filter: 'all', limit: PAGE_SIZE },
   currentView: null,
   currentItem: null,
@@ -360,15 +368,17 @@ async function init() {
   bindStaticEvents();
   updateThemeButton();
   try {
-    const response = await fetch(DATA_URL, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    prepareCatalog(data);
+    const meta = await fetchJSON(META_URL);
+    prepareMeta(meta);
     syncModalLock();
     if (!location.hash || location.hash === '#' || location.hash === '#/') {
       history.replaceState(null, '', '#/collections');
     }
-    handleLocationChange({ initial: true });
+    const initialRoute = parseHash();
+    const initialCategory = initialRoute.name === 'item' ? initialRoute.cat : initialRoute.type;
+    if (state.catOrder.includes(initialCategory)) await ensureCategory(initialCategory);
+    await handleLocationChange({ initial: true });
+    scheduleCategoryPrefetch();
   } catch (error) {
     console.error('[SDGB Collections] Failed to load catalog:', error);
     dom.view.innerHTML = `
@@ -376,9 +386,15 @@ async function init() {
         ${icon('info')}
         <h1>无法读取收藏品数据</h1>
         <p>请通过本地服务器访问本站，而不是直接打开 HTML 文件。可双击项目目录中的 <code>start.bat</code>，或运行 <code>node server.mjs</code>。</p>
-        <p>数据文件位置：<code>data/catalog.json</code></p>
+        <p>数据文件位置：<code>data/meta.json</code>、<code>data/categories/*.json</code></p>
       </div>`;
   }
+}
+
+async function fetchJSON(url) {
+  const response = await fetch(url, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`HTTP ${response.status} (${url})`);
+  return response.json();
 }
 
 function cacheDom() {
@@ -390,45 +406,96 @@ function cacheDom() {
   dom.themeIcon = $('#theme-icon');
 }
 
-function prepareCatalog(data) {
-  state.catalog = data;
-  state.meta = data.meta;
-  state.catOrder = (data.meta.categoryOrder || []).filter((cat) => data.items[cat]);
+function prepareMeta(meta) {
+  state.meta = meta;
+  state.catOrder = (meta.categoryOrder || []).filter(Boolean);
   state.metaById = {};
-  for (const meta of data.meta.categories) state.metaById[meta.id] = meta;
-  state.cats = data.items;
+  for (const category of meta.categories || []) state.metaById[category.id] = category;
+  state.cats = {};
   state.catMap = {};
   state.allItems = [];
-  let order = 0;
-  for (const cat of state.catOrder) {
-    const map = new Map();
-    for (const item of data.items[cat]) {
-      item._cat = cat;
-      item._key = `${cat}:${item.id}`;
-      item._name = displayName(item);
-      item._search = norm(
-        [
-          item._name,
-          item.name,
-          item.code,
-          `#${item.code}`,
-          TYPE_LABELS[cat],
-          item.genre,
-          item.genreRaw,
-          item.version || '',
-          item.versionShort || '',
-          item.rare || '',
-          item.condRaw || '',
-          item.cond || '',
-          item.color || '',
-        ].join(' '),
-      );
-      item._order = order++;
-      map.set(item.id, item);
-      state.allItems.push(item);
-    }
-    state.catMap[cat] = map;
+  state.loaded = {};
+  state.loading = {};
+  state.prefetchStarted = false;
+  state.catalog = { meta, items: state.cats };
+}
+
+function prepareCategory(cat, items) {
+  const map = new Map();
+  for (const item of items) {
+    item._cat = cat;
+    item._key = `${cat}:${item.id}`;
+    item._name = displayName(item);
+    item._search = norm(
+      [
+        item._name,
+        item.name,
+        item.code,
+        `#${item.code}`,
+        TYPE_LABELS[cat],
+        item.genre,
+        item.genreRaw,
+        item.version || '',
+        item.versionShort || '',
+        item.rare || '',
+        item.condRaw || item.cond || '',
+        item.color || '',
+      ].join(' '),
+    );
+    item._order = state.allItems.length;
+    map.set(item.id, item);
+    state.allItems.push(item);
   }
+  state.cats[cat] = items;
+  state.catMap[cat] = map;
+  state.loaded[cat] = true;
+}
+
+async function ensureCategory(cat) {
+  if (state.loaded[cat]) return state.cats[cat];
+  if (state.loading[cat]) return state.loading[cat];
+  const pending = fetchJSON(CATEGORY_URL(cat))
+    .then((items) => {
+      if (!Array.isArray(items)) throw new Error(`invalid payload for ${cat}`);
+      prepareCategory(cat, items);
+      delete state.loading[cat];
+      return items;
+    })
+    .catch((error) => {
+      delete state.loading[cat];
+      throw error;
+    });
+  state.loading[cat] = pending;
+  return pending;
+}
+
+function scheduleCategoryPrefetch() {
+  if (state.prefetchStarted) return;
+  state.prefetchStarted = true;
+  const run = async () => {
+    if (navigator.connection?.saveData) return;
+    for (const cat of state.catOrder) {
+      if (state.loaded[cat]) continue;
+      try {
+        await ensureCategory(cat);
+      } catch (error) {
+        // Ignore: the category is retried when the user actually opens it.
+        console.warn(`[SDGB Collections] Prefetch ${cat} failed:`, error);
+      }
+    }
+  };
+  const start = () => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 2500 });
+    else setTimeout(run, 600);
+  };
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start, { once: true });
+}
+
+// Kept for tools/tests that still hold one combined catalog object.
+function prepareCatalog(data) {
+  prepareMeta(data.meta);
+  for (const cat of state.catOrder) prepareCategory(cat, data.items[cat] || []);
 }
 
 /* --------------------------------------------------------------------------
@@ -530,8 +597,9 @@ function writeCollectionsHash() {
   if (state.currentView?.name === 'collections') state.currentView.hash = hash;
 }
 
-function handleLocationChange() {
+async function handleLocationChange() {
   if (!state.catalog) return;
+  const seq = ++state.routeSeq;
   let route = parseHash();
   if (route.name === 'collections') {
     const view = collectionsStateFromRoute(route);
@@ -544,8 +612,18 @@ function handleLocationChange() {
     };
   }
   if (route.name === 'item') {
-    handleItemRoute(route);
+    await handleItemRoute(route, seq);
     return;
+  }
+  if (route.name === 'collections' && !state.loaded[route.type]) {
+    try {
+      await ensureCategory(route.type);
+    } catch (error) {
+      console.error(`[SDGB Collections] Failed to load ${route.type}:`, error);
+      if (seq === state.routeSeq) showSnackbar('收藏品数据加载失败，请稍后重试');
+      return;
+    }
+    if (seq !== state.routeSeq) return;
   }
   if (dom.detailDialog.open) {
     dom.detailDialog.close();
@@ -840,8 +918,19 @@ function updateCollectionTabs() {
   if (grid) grid.setAttribute('aria-labelledby', `tab-${type}`);
 }
 
-function switchCollectionType(type, focusTab = false) {
+async function switchCollectionType(type, focusTab = false) {
   if (!state.catOrder.includes(type)) return;
+  const seq = state.routeSeq;
+  if (!state.loaded[type]) {
+    try {
+      await ensureCategory(type);
+    } catch (error) {
+      console.error(`[SDGB Collections] Failed to load ${type}:`, error);
+      showSnackbar('收藏品数据加载失败，请稍后重试');
+      return;
+    }
+    if (seq !== state.routeSeq || state.currentView?.name !== 'collections') return;
+  }
   const view = state.view;
   view.type = type;
   view.limit = PAGE_SIZE;
@@ -864,7 +953,7 @@ function switchCollectionType(type, focusTab = false) {
 
 function getFilteredCollectionItems() {
   const view = state.view;
-  let items = state.cats[view.type];
+  let items = state.cats[view.type] || [];
   if (view.filter.startsWith('genre:')) {
     const genre = view.filter.slice(6);
     items = items.filter((item) => item.genre === genre);
@@ -1315,7 +1404,27 @@ function openItemFromContext(cat, id) {
   showDetail(cat, id);
 }
 
-function handleItemRoute(route) {
+async function handleItemRoute(route, seq = state.routeSeq) {
+  if (!state.catOrder.includes(route.cat)) {
+    showSnackbar('未找到该收藏品');
+    history.replaceState(null, '', '#/collections');
+    handleLocationChange();
+    return;
+  }
+  if (!state.loaded[route.cat]) {
+    try {
+      await ensureCategory(route.cat);
+    } catch (error) {
+      console.error(`[SDGB Collections] Failed to load ${route.cat}:`, error);
+      if (seq === state.routeSeq) {
+        showSnackbar('收藏品数据加载失败，请稍后重试');
+        history.replaceState(null, '', '#/collections');
+        handleLocationChange();
+      }
+      return;
+    }
+    if (seq !== state.routeSeq) return;
+  }
   if (!Number.isFinite(route.id) || !state.catMap[route.cat]?.has(route.id)) {
     showSnackbar('未找到该收藏品');
     history.replaceState(null, '', '#/collections');
